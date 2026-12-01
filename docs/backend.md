@@ -19,6 +19,7 @@ uv run --locked --extra ml --extra api python run.py --online serve --port 8000
 | `POST /api/detections` `{scene, bbox, ais: "none" \| "danish", chips}` | Queue a detection (202). Returns the job, or an immediately finished cached job for a repeated request |
 | `GET /api/jobs/{id}` | `queued`, `running`, `done` or `failed`, the current stage, the result URL and any error |
 | `GET /api/detections/{key}` | The GeoJSON result (`sss-detections/1`) |
+| `GET /api/detections/{key}/radar.png` | The zone's VV radar image (RGBA PNG, transparent outside the acquisition); its bounds are in `metadata.radar_overlay` |
 | `GET /api/ais?scene=...&bbox=...&source=danish` | AIS positions within ±30 minutes of the overpass, in the provider-neutral contract, for the layer shown before "Reveal". Without a source it answers `available: false` and "insufficient AIS information" |
 | `GET /api/context/gfw-events?bbox=...&start=...&end=...&kinds=fishing,gaps` | GFW AIS-derived events (at most 31 days), as context |
 | `GET /api/context/gfw-presence?bbox=...&start=...&end=...` | GFW hourly AIS presence in 0.01° cells by flag (at most 7 days), as context |

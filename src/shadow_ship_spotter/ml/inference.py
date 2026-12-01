@@ -220,8 +220,12 @@ def detect(
     online: bool = False,
     with_chips: bool = True,
     progress=None,
+    radar_png: Path | None = None,
 ) -> dict:
-    """``progress(stage)`` is called at each stage, for interfaces that report status."""
+    """``progress(stage)`` is called at each stage, for interfaces that report status.
+
+    With ``radar_png``, the box's VV radar image is written there as a georeferenced PNG and
+    ``metadata.radar_overlay`` gives its bounds."""
     from .grd_review import GrdWindow
 
     def stage(name: str) -> None:
@@ -438,6 +442,10 @@ def detect(
                 )
 
     stage("writing results")
+    radar_overlay = None
+    if radar_png is not None:
+        radar_png.parent.mkdir(parents=True, exist_ok=True)
+        radar_overlay = reveal.radar_image(vv, geo, bbox, radar_png)
     for r in det.itertuples(index=False):
         props = dict(
             kind="detection",
@@ -496,6 +504,7 @@ def detect(
         ais=ais_meta,
         gfw_reference=reference,
         counts=counts,
+        radar_overlay=radar_overlay,
     )
     return dict(type="FeatureCollection", features=features, metadata=meta)
 

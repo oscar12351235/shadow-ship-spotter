@@ -52,6 +52,7 @@ The top-level `metadata` object holds:
 - **Provenance:** `inputs`, with the window file digests, WorldCover tiles, geoid and whether the infrastructure layer was used.
 - **Comparison layers:** `ais` (source file and digest, counts, gate) and `gfw_reference` (counts by GFW category).
 - **Counts:** `counts`, per status.
+- **Radar image:** `radar_overlay` (when requested). It gives the bounds, pixel size, band and dB range of the PNG written next to the result.
 - **`caution`:** the text the map must show beside unmatched detections.
 
 The application should:

@@ -467,6 +467,54 @@ def quicklook(vv: np.ndarray, geo: Geometry, path: Path, size: int = 1400):
     return [[float(south), float(west)], [float(north), float(east)]]
 
 
+RADAR_DB_RANGE = (-25.0, 0.0)
+
+
+def radar_image(vv: np.ndarray, geo: Geometry, bbox, path: Path, max_side: int = 2048) -> dict:
+    """VV backscatter resampled to a regular lon/lat grid over the box, as an RGBA PNG.
+
+    Pixels outside the acquisition are transparent. When the grid is coarser than the native
+    10 m, power is averaged over the corresponding block first, so speckle does not alias.
+    Returns the Leaflet bounds and the pixel size.
+    """
+    from PIL import Image
+    from scipy.ndimage import uniform_filter
+
+    west, south, east, north = bbox
+    km_w = (east - west) * 111.32 * np.cos(np.radians((south + north) / 2))
+    km_h = (north - south) * 110.57
+    scale = max(km_w, km_h) * 1000 / max_side
+    pixel_m = max(10.0, scale)
+    width = max(2, int(round(km_w * 1000 / pixel_m)))
+    height = max(2, int(round(km_h * 1000 / pixel_m)))
+    glon, glat = np.meshgrid(np.linspace(west, east, width), np.linspace(north, south, height))
+    pix = geo.pixel(geo.frame.xy(glon.ravel(), glat.ravel()))
+    h, w = vv.shape
+    r = np.rint(pix[:, 0]).reshape(height, width)
+    c = np.rint(pix[:, 1]).reshape(height, width)
+    inside = np.isfinite(r) & np.isfinite(c) & (r >= 0) & (r < h) & (c >= 0) & (c < w)
+    power = np.nan_to_num(10 ** (vv / 10), nan=0.0)
+    block = int(round(pixel_m / 10))
+    if block > 1:
+        power = uniform_filter(power, block)
+    db = 10 * np.log10(np.maximum(power, 1e-5))
+    lo, hi = RADAR_DB_RANGE
+    ri, ci = r[inside].astype(int), c[inside].astype(int)
+    valid = inside.copy()
+    valid[inside] = np.isfinite(vv[ri, ci])  # no-data pixels inside the window stay transparent
+    grey = np.zeros((height, width), dtype="uint8")
+    alpha = np.where(valid, 255, 0).astype("uint8")
+    grey[inside] = np.clip((db[ri, ci] - lo) / (hi - lo) * 255, 0, 255)
+    Image.fromarray(np.dstack([grey, grey, grey, alpha]), "RGBA").save(path, optimize=True)
+    return dict(
+        bounds=[[float(south), float(west)], [float(north), float(east)]],
+        pixel_m=round(float(pixel_m), 1),
+        band="VV",
+        db_range=list(RADAR_DB_RANGE),
+        size=[width, height],
+    )
+
+
 def run(data: Path, out: Path, online: bool = False) -> dict:
     from .candidates import water_domain
     from .grd_review import GrdWindow, load_pins, scans, with_scores

@@ -34,12 +34,19 @@ While changing the frontend, run `cd frontend && npm run dev` as well and open h
    - The backend job runs with visible progress: the current stage, such as fetching the radar window or scoring candidates.
    - The result replaces the AIS layer with vessels positioned at their imaging time, and adds the detections.
    - Detections are coloured by status: matched (blue), unmatched (orange), fixed structure (green), or insufficient AIS information (grey).
-5. **Inspect.**
+5. **Radar view.**
+   - After a reveal the map switches to the zone's radar image: Sentinel-1 VV backscatter on a dark background, from −25 to 0 dB.
+   - The image uses about 16 m pixels for a 30 km zone, with up to 2,048 pixels on the long side. Detections and AIS stay on top.
+   - **Map**, **Radar** and **Radar on map** switch between views. Hiding the detection layer shows the bright ship returns underneath.
+   - The backend writes the image with each result, so cached results include it.
+6. **Inspect.**
    - **Counts:** AIS-visible vessels, detections, and each status.
    - **Queue switch:** the budget queue is the default, with the high-recall queue available.
    - **Layer toggles:** detections, AIS, and GFW detections. GFW's layer is labelled "matched to AIS by GFW", never as an AIS feed.
    - **Evidence panel:** clicking a detection shows its radar patch, status and reason, position, imaging time, model, score, rank and queue, radar contrast, any matched MMSI and distance, and whether the result was computed now or loaded from an earlier run.
    - **Caution:** the backend's text beside unmatched detections stays visible with the results.
+
+![Radar view of the North Sea zone: Sentinel-1 VV backscatter with the detections and AIS on top](figures/map_app_radar.png)
 
 ![Hainan, 18 March 2019: no AIS source, so all detections are "insufficient"; GFW's detections shown as labelled rings](figures/map_app_hainan.png)
 

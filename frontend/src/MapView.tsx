@@ -10,6 +10,8 @@ import type {
   GfwPredictionProps,
   PresenceProps,
   Queue,
+  RadarOverlay,
+  View,
 } from "./types";
 
 export interface MapLayers {
@@ -30,6 +32,8 @@ interface Props {
   drawing: boolean;
   initialView: { center: [number, number]; zoom: number };
   fitTo: { box: BBox; seq: number } | null; // zoom to a box whenever seq changes
+  radar: RadarOverlay | null;
+  view: View;
   onViewport: (b: BBox) => void;
   onZoneDrawn: (b: BBox) => void;
   onSelect: (id: string | null) => void;
@@ -37,9 +41,21 @@ interface Props {
 
 const boundsToBBox = (b: L.LatLngBounds): BBox => [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
 
-export function MapView({ layers, drawing, initialView, fitTo, onViewport, onZoneDrawn, onSelect }: Props) {
+export function MapView({
+  layers,
+  drawing,
+  initialView,
+  fitTo,
+  radar,
+  view,
+  onViewport,
+  onZoneDrawn,
+  onSelect,
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
+  const tiles = useRef<L.TileLayer | null>(null);
+  const overlay = useRef<L.ImageOverlay | null>(null);
   const groups = useRef<Record<string, L.LayerGroup>>({});
   const callbacks = useRef({ onViewport, onZoneDrawn, onSelect });
   callbacks.current = { onViewport, onZoneDrawn, onSelect };
@@ -51,7 +67,7 @@ export function MapView({ layers, drawing, initialView, fitTo, onViewport, onZon
       initialView.center,
       initialView.zoom,
     );
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    tiles.current = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 17,
       attribution: "&copy; OpenStreetMap contributors",
     }).addTo(m);
@@ -80,6 +96,25 @@ export function MapView({ layers, drawing, initialView, fitTo, onViewport, onZon
       { padding: [24, 24] },
     );
   }, [fitTo]);
+
+  // Radar image of the zone: alone on a dark background, over the map, or hidden.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    overlay.current?.remove();
+    overlay.current = null;
+    const showRadar = !!radar && view !== "map";
+    tiles.current?.setOpacity(showRadar && view === "radar" ? 0 : 1);
+    m.getContainer().classList.toggle("radar-only", showRadar && view === "radar");
+    if (showRadar && radar) {
+      overlay.current = L.imageOverlay(radar.url, radar.bounds, {
+        opacity: view === "radar" ? 1 : 0.85,
+        attribution: "Contains modified Copernicus Sentinel data",
+        interactive: false,
+      }).addTo(m);
+      overlay.current.bringToBack();
+    }
+  }, [radar, view]);
 
   // Rectangle drawing: drag on the map while drawing mode is on.
   useEffect(() => {

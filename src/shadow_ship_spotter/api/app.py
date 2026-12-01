@@ -9,6 +9,7 @@ Endpoints (all JSON, under ``/api``):
   or with the cached result when the same request already ran.
 - ``GET  /jobs/{id}``: state (queued, running, done, failed), current stage, result URL.
 - ``GET  /detections/{key}``: the GeoJSON (``sss-detections/1``, see ``docs/inference.md``).
+- ``GET  /detections/{key}/radar.png``: the box's VV radar image (bounds in the GeoJSON).
 - ``GET  /ais?scene=...&bbox=...&source=danish``: AIS positions around the overpass in the
   provider-neutral contract, for the layer shown before "Reveal".
 - ``GET  /context/gfw-events?bbox=...&start=...&end=...``: GFW AIS-derived events (context only).
@@ -103,7 +104,8 @@ def model_digest(data: Path) -> str:
 
 def request_key(req: DetectRequest, model: str) -> str:
     item = req.scene if req.scene.count("_") == 7 else req.scene.rsplit("_", 1)[0]
-    payload = [item, [round(v, 6) for v in req.bbox], req.ais, req.chips, model]
+    # "radar-v1": results include the radar image; older cached results are recomputed.
+    payload = [item, [round(v, 6) for v in req.bbox], req.ais, req.chips, model, "radar-v1"]
     return hashlib.sha256(json.dumps(payload).encode()).hexdigest()[:16]
 
 
@@ -149,6 +151,9 @@ class Jobs:
     def result_path(self, key: str) -> Path:
         return self.data / RESULTS / f"{key}.geojson"
 
+    def radar_path(self, key: str) -> Path:
+        return self.data / RESULTS / f"{key}.radar.png"
+
     def submit(self, req: DetectRequest) -> Job:
         key = request_key(req, model_digest(self.data))
         now = datetime.now(UTC).isoformat(timespec="seconds")
@@ -189,7 +194,10 @@ class Jobs:
                 online=self.online,
                 with_chips=req.chips,
                 progress=progress,
+                radar_png=self.radar_path(job.key),
             )
+            if result.get("metadata", {}).get("radar_overlay"):
+                result["metadata"]["radar_overlay"]["url"] = f"/api/detections/{job.key}/radar.png"
             write(result, self.result_path(job.key))
             job.state, job.result_url = "done", f"/api/detections/{job.key}"
         except (SourceError, ValueError) as exc:
@@ -300,6 +308,12 @@ def create_app(
         if not path.exists():
             raise HTTPException(404, "unknown result")
         return FileResponse(path, media_type="application/geo+json")
+
+    @app.get("/api/detections/{key}/radar.png")
+    def radar(key: str) -> FileResponse:
+        if not key.isalnum() or len(key) != 16 or not jobs.radar_path(key).exists():
+            raise HTTPException(404, "unknown radar image")
+        return FileResponse(jobs.radar_path(key), media_type="image/png")
 
     @app.get("/api/ais")
     def ais(

@@ -24,6 +24,7 @@ import type {
   PresenceProps,
   Queue,
   ScenesResponse,
+  View,
 } from "./types";
 
 type Load<T> = { state: "idle" } | { state: "loading" } | { state: "error"; error: string } | { state: "done"; value: T };
@@ -78,6 +79,7 @@ export default function App() {
   const [revealError, setRevealError] = useState<string | null>(null);
   const [result, setResult] = useState<DetectionResult | null>(null);
   const [queue, setQueue] = useState<Queue>("budget");
+  const [view, setView] = useState<View>("radar");
   const [show, setShow] = useState({ ais: true, detections: true, gfw: true, presence: false });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const auto = useRef({ scene: url.scene, reveal: url.reveal, started: false });
@@ -260,6 +262,8 @@ export default function App() {
         drawing={drawing}
         initialView={initialView}
         fitTo={fitTo}
+        radar={result?.metadata.radar_overlay ?? null}
+        view={view}
         onViewport={setViewport}
         onZoneDrawn={(b) => {
           setZone(b);
@@ -393,6 +397,28 @@ export default function App() {
         {result && (
           <section>
             <h2>4. Result</h2>
+            {result.metadata.radar_overlay && (
+              <div className="segmented" role="radiogroup" aria-label="Background">
+                {(
+                  [
+                    ["map", "Map"],
+                    ["radar", "Radar"],
+                    ["both", "Radar on map"],
+                  ] as [View, string][]
+                ).map(([v, label]) => (
+                  <button key={v} role="radio" aria-checked={view === v} onClick={() => setView(v)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {result.metadata.radar_overlay && view !== "map" && (
+              <p className="muted small">
+                Sentinel-1 {result.metadata.radar_overlay.band} backscatter, {result.metadata.radar_overlay.db_range[0]} to{" "}
+                {result.metadata.radar_overlay.db_range[1]} dB, {result.metadata.radar_overlay.pixel_m} m pixels. Bright points are
+                strong radar returns.
+              </p>
+            )}
             {result.metadata.state === "partial_coverage" && (
               <p className="warn">The acquisition covers {Math.round(result.metadata.aoi_coverage_fraction * 100)}% of the area.</p>
             )}

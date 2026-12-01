@@ -113,7 +113,18 @@ export interface ResultMetadata {
     with_our_detection_within_200m: number;
   } | null;
   counts?: Record<string, number>;
+  radar_overlay?: RadarOverlay | null;
 }
+
+export interface RadarOverlay {
+  url: string;
+  bounds: [[number, number], [number, number]]; // [[south, west], [north, east]]
+  pixel_m: number;
+  band: string;
+  db_range: [number, number];
+}
+
+export type View = "map" | "radar" | "both";
 
 export interface DetectionResult {
   type: "FeatureCollection";

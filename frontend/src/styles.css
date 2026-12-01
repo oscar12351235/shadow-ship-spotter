@@ -68,3 +68,8 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 6px; }
 .glyph { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 2px; vertical-align: -1px; }
 .glyph.ais { background: var(--surface); border: 1px solid var(--ink); }
 .glyph.gfw { border: 2px solid #6250d6; }
+.segmented { display: inline-flex; border: 1px solid #c9c8c2; border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
+.segmented button { border: 0; border-radius: 0; padding: 6px 12px; }
+.segmented button + button { border-left: 1px solid #c9c8c2; }
+.segmented button[aria-checked="true"] { background: var(--ink); color: #fff; }
+.map.radar-only { background: #111; }

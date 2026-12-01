@@ -152,6 +152,8 @@ AIS at the overpass, "Reveal hidden vessels" with job progress, detections by st
 queue and layer toggles, and an evidence panel per detection. It shows explicit no-imagery,
 partial-coverage and insufficient-AIS states. URL parameters open a specific case. It was checked
 end to end in headless Chrome against the live backend. [Map application](docs/map_app.md)
+After a reveal the map switches to the zone's Sentinel-1 radar image (VV, about 16 m pixels for
+a 30 km zone), with Map, Radar and Radar on map views.
 
 The historical Hainan study returned two 80 × 80 raw-DN windows and 231 WGS84 parent
 control points. Both windows replayed offline with their original retrieval receipts.

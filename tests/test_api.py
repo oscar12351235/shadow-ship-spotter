@@ -15,11 +15,18 @@ from shadow_ship_spotter.data.contracts import SourceError, State  # noqa: E402
 SCENE = "S1B_IW_GRDH_1SDV_20190318T104813_20190318T104842_015408_01CDA6_F3BE"
 
 
-def fake_detect(data, scene, bbox, ais=None, online=False, with_chips=True, progress=None):
+def fake_detect(
+    data, scene, bbox, ais=None, online=False, with_chips=True, progress=None, radar_png=None
+):
     for stage in ("resolving product", "scoring candidates"):
         progress(stage)
     if bbox[0] < -170:
         raise ValueError("no imagery for this test box")
+    overlay = None
+    if radar_png is not None:
+        radar_png.parent.mkdir(parents=True, exist_ok=True)
+        radar_png.write_bytes(b"\x89PNG fake")
+        overlay = dict(bounds=[[bbox[1], bbox[0]], [bbox[3], bbox[2]]], band="VV")
     return dict(
         type="FeatureCollection",
         features=[
@@ -29,7 +36,12 @@ def fake_detect(data, scene, bbox, ais=None, online=False, with_chips=True, prog
                 properties=dict(kind="detection", status="insufficient", queue="budget"),
             )
         ],
-        metadata=dict(schema="sss-detections/1", scene=scene, ais=str(ais) if ais else None),
+        metadata=dict(
+            schema="sss-detections/1",
+            scene=scene,
+            ais=str(ais) if ais else None,
+            radar_overlay=overlay,
+        ),
     )
 
 
@@ -105,6 +117,11 @@ def test_detection_job_lifecycle_and_cache(client):
     assert job["state"] == "done" and job["stage"] == "scoring candidates"
     geo = client.get(job["result_url"])
     assert geo.status_code == 200 and geo.json()["metadata"]["scene"] == SCENE
+    overlay = geo.json()["metadata"]["radar_overlay"]
+    assert overlay["url"] == f"/api/detections/{job['key']}/radar.png"
+    png = client.get(overlay["url"])
+    assert png.status_code == 200 and png.headers["content-type"] == "image/png"
+    assert client.get("/api/detections/0000000000000000/radar.png").status_code == 404
     again = client.post("/api/detections", json=req).json()
     assert again["state"] == "done" and again["cached"] is True and again["key"] == job["key"]
 
