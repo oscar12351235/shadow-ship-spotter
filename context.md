@@ -146,6 +146,13 @@ caching, AIS for the layer shown before "Reveal", and GFW context. GFW with the 
 
 [Backend and GFW](docs/backend.md)
 
+**Map application, 2 December 2026.** A React and Leaflet app in `frontend/` covers the planned
+flow: area (viewport or drawn zone), date with a day strip of available imagery, acquisition,
+AIS at the overpass, "Reveal hidden vessels" with job progress, detections by status, counts,
+queue and layer toggles, and an evidence panel per detection. It shows explicit no-imagery,
+partial-coverage and insufficient-AIS states. URL parameters open a specific case. It was checked
+end to end in headless Chrome against the live backend. [Map application](docs/map_app.md)
+
 The historical Hainan study returned two 80 × 80 raw-DN windows and 231 WGS84 parent
 control points. Both windows replayed offline with their original retrieval receipts.
 The viewport contained six GFW predictions and zero selected LSEG reports in the acquisition
@@ -291,7 +298,7 @@ detection.
 | Matching code | ✅ North Sea prototype: interpolated AIS, radar motion correction, reception rule, fixed-structure mask |
 | Inference entry point for the app | ✅ `run.py detect`: any product and box to GeoJSON (`docs/inference.md`) |
 | Backend (FastAPI) | ✅ `run.py serve`: scenes, detection jobs, AIS, GFW context (`docs/backend.md`) |
-| Frontend (React map) | 📋 next; builds against the backend and the GeoJSON contract |
+| Frontend (React map) | ✅ `frontend/`: full reveal flow against the backend (`docs/map_app.md`) |
 
 **What exists now:**
 - Downloaded and validated training/evaluation data: xView3 (3 full scenes plus all label files),
@@ -794,6 +801,7 @@ shadow-ship-spotter/
 ├── tests/                         unit tests (pytest)
 ├── notebooks/                     exploratory notebooks
 ├── docs/                          detailed write-ups + figures
+├── frontend/                      React + Leaflet map application (Vite, TypeScript)
 └── data/                          registry, inventories, splits (tracked) + raw/processed (ignored)
 ```
 
@@ -890,6 +898,7 @@ It runs cleanly from top to bottom.
 | `chip_ranker.md` | CNN on candidate patches over v3: method, selection, results, caveats |
 | `public_test.md` | Fresh test of all frozen rankers on 131 untouched public acquisitions |
 | `backend.md` | HTTP API for the map application, job model, GFW capabilities |
+| `map_app.md` | The React map: how to run it, the user flow, URL parameters, checks |
 | `figures/ssdd_overlays.png` | 12 SSDD images with COCO and VOC boxes |
 | `figures/xview3_<scene>_overlay.png` | For each xView3 scene, an overview with all labels plus four close-ups in VV and VH |
 | `figures/gfw_detection_tiles.png` | Gallery of GFW vessel and non-vessel tiles |
@@ -944,6 +953,7 @@ uv run --locked --extra ml python run.py --online pilot reveal-north-sea  # map,
 uv run --locked --extra ml python run.py pilot chip-ranker              # CNN ranker, ~18 min on CPU
 uv run --locked --extra ml python run.py --online pilot public-test     # fresh test, 9 GB first run
 uv run --locked --extra ml --extra api python run.py --online serve --port 8000  # backend
+(cd frontend && npm install && npm run dev)                               # map, http://localhost:5173
 uv run --locked --extra ml python run.py --online detect --scene <ESA product> --bbox W S E N  # GeoJSON
 ```
 
@@ -994,6 +1004,8 @@ uv run --locked --extra ml python run.py --online detect --scene <ESA product> -
 | Exclude a public acquisition only on a catalogue 404/410 | A network failure must never silently shrink a test set | Treating any failed request as absent |
 | FastAPI backend with one detection worker and an on-disk result cache | Jobs are CPU- and memory-heavy; repeated requests are instant; the React app needs only HTTP | Calling Python from the frontend; a job queue service |
 | GFW events and presence as context layers only | Episodes and hourly cells are not positions at the overpass; matching them would invent matches | Matching against event positions |
+| React with plain Leaflet and OpenStreetMap tiles, Vite dev proxy to the backend | Few dependencies; canvas markers handle hundreds of detections; no API keys | MapLibre with vector tiles; react-leaflet |
+| Areas limited to 60 km per side in the app | The backend's single radar window is at most about 80 km, and a tilted swath needs margin | Tiling larger areas (future) |
 
 ## 9. Checks performed
 
@@ -1077,6 +1089,13 @@ the South China Sea still needs separate, locally reviewed data.
   - Danish AIS (12,481 reports);
   - GFW events (198 near Hainan) and presence (729 North Sea records; 0 for Hainan that day).
 - ✅ 131 tests, ruff, black, mypy and the lockfile check passed.
+
+**Map application, 2026-12-02** ([details](docs/map_app.md)):
+- ✅ Vitest unit tests; strict TypeScript production build.
+- ✅ Headless Chrome against the live backend:
+  - North Sea reveal with Danish AIS and the evidence panel;
+  - Hainan reveal with no AIS (all "insufficient") and the GFW layer;
+  - the no-imagery state with the day strip.
 
 **Code quality:**
 - ✅ All 79 offline tests passed at the ML readiness check.
@@ -1232,8 +1251,9 @@ model inference. Area-wide historical AIS coverage there remains unknown.
    - ✅ General inference to GeoJSON (`run.py detect`); first Hainan run against GFW predictions.
    - ✅ Hainan through `detect` and the backend; AIS "insufficient" (GFW shows almost no AIS there).
    - ✅ GFW token tested: events and hourly presence as context.
-   - Next: React map against `run.py serve` (`docs/backend.md`); later, GFW presence as
-     reception evidence, and per-vessel presence or tracks if GFW restores them.
+   - ✅ React map against `run.py serve` (`docs/map_app.md`).
+   - Next: tiling for areas above 60 km; GFW presence as reception evidence; per-vessel presence
+     or tracks if GFW restores them; South China Sea agreement checks across many scenes.
    - Replace the reception proxy with receiver coverage where a provider publishes it.
    - Connect the date/area selector to the verified discovery and study interfaces.
    - Choose demo scene(s) from `gfw_sar_scs_scenes.csv`, preferring later dates with better AIS.
@@ -1595,3 +1615,6 @@ Statements marked ❓ come from general background knowledge, not something we v
   - GFW events and hourly presence by flag work; per-vessel presence is paused; no public tracks.
   - Hainan box: 7 GFW presence records in all of March 2019.
   - Live endpoints checked; 131 tests passed.
+- 2026-12-02. Added the React map application (`frontend/`, `docs/map_app.md`). Scene discovery
+  now returns footprints and accepts date ranges for the day strip. Checked end to end in
+  headless Chrome against the live backend.

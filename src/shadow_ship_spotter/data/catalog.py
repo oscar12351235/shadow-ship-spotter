@@ -14,7 +14,7 @@ from urllib.parse import urlencode, urlparse
 from pydantic import Field
 from shapely import Geometry, box
 from shapely.errors import ShapelyError
-from shapely.geometry import shape
+from shapely.geometry import mapping, shape
 
 from .contracts import (
     Attempt,
@@ -53,6 +53,9 @@ class Hit(Model):
     intersection_bounds: Bounds
     covers_aoi: bool
     sample_lonlat: tuple[float, float]
+    # Simplified GeoJSON footprint (about 1 km tolerance) and the AOI fraction it covers.
+    footprint: dict | None = None
+    aoi_fraction: float | None = None
 
 
 class Discovery(Model):
@@ -247,6 +250,8 @@ def discover(data: Path, area: Bounds, window: Interval, *, online: bool = False
                     intersection_bounds=bounds(clip.bounds),
                     covers_aoi=footprint.covers(aoi),
                     sample_lonlat=(pt.x, pt.y),
+                    footprint=mapping(footprint.simplify(0.01)),
+                    aoi_fraction=round(float(clip.area / aoi.area), 4),
                 )
 
     try:

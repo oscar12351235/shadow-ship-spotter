@@ -239,36 +239,42 @@ def create_app(
         )
 
     @app.get("/api/scenes")
-    def scenes(day: Annotated[date, Query(alias="date")], bbox: Annotated[str, Query()]) -> dict:
-        from shapely.geometry import box
-
-        w, s, e, n = parse_bbox(bbox)
+    def scenes(
+        day: Annotated[date, Query(alias="date")],
+        bbox: Annotated[str, Query()],
+        end: Annotated[date | None, Query()] = None,
+    ) -> dict:
+        """Acquisitions on ``date`` (or from ``date`` to ``end`` inclusive, at most 31 days)."""
+        w, s_, e, n = parse_bbox(bbox)
+        last = end or day
+        if last < day or (last - day).days > 31:
+            raise HTTPException(422, "end must not precede date, and the range is at most 31 days")
         start = datetime(day.year, day.month, day.day, tzinfo=UTC)
+        stop = datetime(last.year, last.month, last.day, tzinfo=UTC) + timedelta(days=1)
         found = find(
             data,
-            Bounds(west=w, south=s, east=e, north=n),
-            Interval(start=start, end=start + timedelta(days=1)),
+            Bounds(west=w, south=s_, east=e, north=n),
+            Interval(start=start, end=stop),
             online=online,
         )
-        aoi = box(w, s, e, n)
-        out = []
-        for h in found.hits:
-            b = h.intersection_bounds
-            out.append(
-                dict(
-                    scene=h.scene.id,
-                    source=h.scene.origin.source,
-                    detectable=h.scene.origin.source == "pc",
-                    start_utc=h.scene.time.start.isoformat(),
-                    end_utc=h.scene.time.end.isoformat(),
-                    covers_bbox=h.covers_aoi,
-                    bbox_fraction_approx=round(box(*b.xyxy).area / aoi.area, 4),
-                )
+        out = [
+            dict(
+                scene=h.scene.id,
+                source=h.scene.origin.source,
+                detectable=h.scene.origin.source == "pc",
+                start_utc=h.scene.time.start.isoformat(),
+                end_utc=h.scene.time.end.isoformat(),
+                covers_bbox=h.covers_aoi,
+                bbox_fraction=getattr(h, "aoi_fraction", None),
+                footprint=getattr(h, "footprint", None),
             )
+            for h in found.hits
+        ]
         return dict(
             state=str(found.state),
             date=day.isoformat(),
-            bbox=[w, s, e, n],
+            end=last.isoformat(),
+            bbox=[w, s_, e, n],
             scenes=out,
             message=None if out else "No imagery available for this date and area.",
         )

@@ -15,7 +15,7 @@ uv run --locked --extra ml --extra api python run.py --online serve --port 8000
 | Method and path | Purpose |
 |---|---|
 | `GET /api/health` | Models available, AIS providers, whether the GFW token is set |
-| `GET /api/scenes?date=YYYY-MM-DD&bbox=W,S,E,N` | Acquisitions intersecting the box that day. `detectable` marks Planetary Computer GRD products. An empty list carries "No imagery available for this date and area." |
+| `GET /api/scenes?date=YYYY-MM-DD&bbox=W,S,E,N[&end=YYYY-MM-DD]` | Acquisitions intersecting the box that day, or over a range of up to 31 days. Each has its footprint (simplified GeoJSON) and the fraction of the box it covers. `detectable` marks Planetary Computer GRD products. An empty list carries "No imagery available for this date and area." |
 | `POST /api/detections` `{scene, bbox, ais: "none" \| "danish", chips}` | Queue a detection (202). Returns the job, or an immediately finished cached job for a repeated request |
 | `GET /api/jobs/{id}` | `queued`, `running`, `done` or `failed`, the current stage, the result URL and any error |
 | `GET /api/detections/{key}` | The GeoJSON result (`sss-detections/1`) |
