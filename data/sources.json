@@ -98,7 +98,7 @@
     "reproduce": "uv run python -I scripts/download_gfw_paolo2024.py"
   },
   "gfw_paolo2024_analysis": {
-    "status": "downloaded_and_validated (industrial_vessels table + README)",
+    "status": "downloaded_and_validated (industrial_vessels table, offshore infrastructure table + README)",
     "needs": [
       "map_reveal (AIS-matched SAR detections by GFW; model predictions, not ground truth, not raw AIS)"
     ],
@@ -111,6 +111,12 @@
         "file_id": 43882980,
         "bytes": 1728747413,
         "md5": "a98f09e156b2cbb6dfb4887bd7efc0de"
+      },
+      "offshore_infrastructure_v20231106.csv.zip": {
+        "file_id": 43801560,
+        "bytes": 11979915,
+        "md5": "65a33e727d0364032fd3c5affb186e40",
+        "use": "fixed-structure mask in the North Sea reveal (ml/reveal.py), fetched with --online"
       }
     },
     "downloaded_on": "2026-11-23",
@@ -154,7 +160,7 @@
     "license": "non-commercial, CC BY-NC 4.0 (API terms); dataset-specific restrictions apply"
   },
   "dma_ais": {
-    "status": "2020-09-28 daily CSV recovered and verified, North Sea scene/time subset measured offline",
+    "status": "2020-09-28 daily CSV recovered and verified; used for radar-to-AIS matching in the North Sea reveal (gz sha256 7d37db9d93a7c6018a422774801fcf2f2aaa903b346b695254e5b595974a0efd)",
     "needs": [
       "ais_map (Danish waters only)",
       "matching validation with raw AIS"

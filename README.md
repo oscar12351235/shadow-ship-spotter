@@ -60,6 +60,15 @@ uv run --locked --extra ml python run.py --online pilot grd-alignment   # fetch 
 uv run --locked --extra ml python run.py pilot candidate-grd            # ranking comparison
 ```
 
+The first end-to-end "reveal" runs on the North Sea overpass of 28 September 2020. It matches
+radar detections to Danish AIS, correcting the radar offset of moving ships, and masks GFW's
+mapped offshore structures. It shows the result on a local map:
+[North Sea reveal](docs/north_sea_reveal.md).
+
+```sh
+uv run --locked --extra ml python run.py --online pilot reveal-north-sea  # writes index.html
+```
+
 ## Where the project is now (2026-12-01)
 
 - ✅ **Step 2 (data foundation):**
@@ -93,6 +102,7 @@ Local secrets (e.g. the LSEG app key) go in a git-ignored `.env`; see `.env.exam
 | Everything, from scratch | [`context.md`](context.md) |
 | Running `run.py`, what each loader file does, and next steps | [Markdown walkthrough](docs/data_loader_walkthrough.md) · [Plain text](docs/data_loader_walkthrough.txt) |
 | How the loaders work together and how to explain them to teammates | [Flowcharts (PDF)](docs/data_loader_flowchart.pdf) · [Team presentation (PowerPoint)](docs/data_loader_presentation.pptx) |
+| Radar detections matched to AIS on one real overpass, with the map | [`docs/north_sea_reveal.md`](docs/north_sea_reveal.md) |
 | Training on Planetary Computer GRD: label alignment, geolocation, calibration, ranking | [`docs/grd_candidates.md`](docs/grd_candidates.md) |
 | Which historical AIS reports overlap real radar pixels, and how to review the Hainan scene | [AIS field check and blind radar review](docs/archived_ais_and_radar_review.md) |
 | Loading policy, verified workflows and product compatibility | [`docs/data_layer.md`](docs/data_layer.md) |
