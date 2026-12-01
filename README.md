@@ -78,6 +78,9 @@ uv run --locked --extra ml python run.py pilot chip-ranker
 uv run --locked --extra ml python run.py --online detect --scene <ESA product name> --bbox W S E N
 ```
 
+On 131 untouched xView3 public acquisitions (11,751 reviewed vessels), the chip ranker needed
+36–47% fewer alerts than v3 at equal recall ([fresh test](docs/public_test.md)).
+
 ## Where the project is now (2026-12-01)
 
 - ✅ **Step 2 (data foundation):**
@@ -112,6 +115,7 @@ Local secrets (e.g. the LSEG app key) go in a git-ignored `.env`; see `.env.exam
 | Running `run.py`, what each loader file does, and next steps | [Markdown walkthrough](docs/data_loader_walkthrough.md) · [Plain text](docs/data_loader_walkthrough.txt) |
 | How the loaders work together and how to explain them to teammates | [Flowcharts (PDF)](docs/data_loader_flowchart.pdf) · [Team presentation (PowerPoint)](docs/data_loader_presentation.pptx) |
 | Detections for any product and box, and the GeoJSON contract for the app | [`docs/inference.md`](docs/inference.md) |
+| The fresh, untouched test of all rankers on the xView3 public partition | [`docs/public_test.md`](docs/public_test.md) |
 | The CNN ranker on candidate patches and how it compares with v3 | [`docs/chip_ranker.md`](docs/chip_ranker.md) |
 | Radar detections matched to AIS on one real overpass, with the map | [`docs/north_sea_reveal.md`](docs/north_sea_reveal.md) |
 | Training on Planetary Computer GRD: label alignment, geolocation, calibration, ranking | [`docs/grd_candidates.md`](docs/grd_candidates.md) |

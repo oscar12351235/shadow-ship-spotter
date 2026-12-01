@@ -82,6 +82,8 @@ def pin_inputs(data: Path, workers: int = 4) -> dict:
         try:
             item = get_json(f"{STAC}/collections/{COLLECTION}/items/{parent.rsplit('_', 1)[0]}")
         except SourceError as exc:
+            if not str(exc).endswith(("HTTP 404", "HTTP 410")):
+                raise  # a network failure must never exclude an acquisition
             pins["unavailable"][alias] = dict(parent=parent, reason=f"catalogue: {exc.state}")
             continue
         width, height = item["properties"]["s1:shape"]

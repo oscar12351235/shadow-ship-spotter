@@ -121,8 +121,19 @@ v3 keeps, using 320 m radar patches. It was trained on the 29 GRD training acqui
 validation chose a blend of 0.75 CNN with 0.25 v3. On the five test acquisitions (a second look
 with no selection), the high-recall queue kept the same 95.4% recall with 16 instead of 33
 additional alerts per 100 km². The budget queue credited 72.5% instead of 65.2% at the same 3.0
-alerts per 100 km². It is now the default ranker for `run.py detect`. A fresh test on the xView3
-public partition is pending. [Method and results](docs/chip_ranker.md)
+alerts per 100 km². It is now the default ranker for `run.py detect`. [Method and results](docs/chip_ranker.md)
+
+**Fresh test on the xView3 public partition, 1 December 2026.** The frozen rankers were scored
+once on 131 acquisitions never used before: 11,751 reviewed vessels over 364,914 km².
+- **Equal recall.** The chip ranker needed 25 additional alerts per 100 km² for 85% recall
+  against 47 for v3, and 54 against 86 for 90%. It was lighter than v3 in all 131 acquisitions.
+- **Budget queue.** 59.2% recall at 4.6 alerts per 100 km², against 50.6% at 5.3 for v3.
+- **Frozen high-recall cutoff.** It gave 86% recall rather than the 90% it was chosen for; the
+  North Sea, Norway and Iceland were hardest.
+- **Label placement.** Labels were placed by corrected geolocation and passed the same response
+  check as validation (55%).
+
+[Fresh test](docs/public_test.md)
 
 The historical Hainan study returned two 80 × 80 raw-DN windows and 231 WGS84 parent
 control points. Both windows replayed offline with their original retrieval receipts.
@@ -264,7 +275,8 @@ detection.
 | Training data on Planetary Computer GRD | ✅ 45 pinned acquisition windows; label, geolocation and calibration checks |
 | Ranker trained on many acquisitions | ✅ 29 training acquisitions; high-recall workload 3.6× lower on untouched tests; both goals still unmet |
 | Model training (descriptors vs CNN) | ✅ pilot on three scenes; repeated on 29 GRD acquisitions, where the CNN halves the workload |
-| Image-chip ranker | ✅ frozen on validation; default for `run.py detect`; fresh public-partition test pending |
+| Image-chip ranker | ✅ frozen on validation; default for `run.py detect`; confirmed on a fresh test |
+| Fresh test (xView3 public partition) | ✅ 131 untouched acquisitions: chip ranker 36–47% fewer alerts than v3 at equal recall |
 | Matching code | ✅ North Sea prototype: interpolated AIS, radar motion correction, reception rule, fixed-structure mask |
 | Inference entry point for the app | ✅ `run.py detect`: any product and box to GeoJSON (`docs/inference.md`) |
 | Backend and frontend application | 🔄 single-overpass static map (local HTML); no backend, no date/area selection |
@@ -305,7 +317,8 @@ detection.
    and recall at five alerts per 100 km² barely moved. The next lever is the features and
    model, not more of the same labels.
 7. **Image patches beat hand-made peak features.** With enough reviewed acquisitions, a CNN on
-   320 m patches halved the high-recall workload of the 14-feature ranker at equal recall.
+   320 m patches halved the high-recall workload of the 14-feature ranker at equal recall. A fresh
+   test on 131 untouched acquisitions confirmed 36–47% fewer alerts, in every acquisition.
 8. **Models must be trained on the product they run on.** The xView3-trained v2 ranker,
    applied to raw GRD after brightness offsets, ranked worse than radar contrast alone at five
    alerts per 100 km².
@@ -793,6 +806,7 @@ shadow-ship-spotter/
 | `ml/reveal.py`, `ml/reveal_map.html` | North Sea reveal: AIS interpolation, radar motion correction, matching, statuses, map |
 | `ml/inference.py` | `run.py detect`: product resolution, window planning, scoring, matching, GeoJSON contract |
 | `ml/chip_ranker.py` | Patch extraction, CNN training on GRD acquisitions, validation selection, curves |
+| `ml/public_test.py` | Fresh test: public-partition selection, pinning, label placement, frozen scoring, regions |
 
 **Scripts `scripts/`.** Run from the repository root with `uv run python -I scripts/<name>.py`. The
 `-I` flag stops downloaded files from shadowing Python modules.
@@ -824,6 +838,7 @@ shadow-ship-spotter/
 | `test_reveal.py` | Slant range, motion-offset sign and size, track interpolation and staleness, match statuses, reception rule |
 | `test_inference.py` | Window planning, partial and missing coverage, size limit, AIS input contract, output keys |
 | `test_chip_ranker.py` | Patch channels and padding, blend fields, example weights, network output |
+| `test_public_test.py` | Regions, inverse geolocation, label placement, 404-only exclusion, download retries |
 
 **Notebook.** `notebooks/01_data_inspection.ipynb` reads the inventories (it works without raw
 data) and, when raw data is present, shows:
@@ -846,6 +861,7 @@ It runs cleanly from top to bottom.
 | `north_sea_reveal.md` | First end-to-end reveal: matching method, checks against reviewed labels, map, limits |
 | `inference.md` | `run.py detect` and the GeoJSON contract for the map application |
 | `chip_ranker.md` | CNN on candidate patches over v3: method, selection, results, caveats |
+| `public_test.md` | Fresh test of all frozen rankers on 131 untouched public acquisitions |
 | `figures/ssdd_overlays.png` | 12 SSDD images with COCO and VOC boxes |
 | `figures/xview3_<scene>_overlay.png` | For each xView3 scene, an overview with all labels plus four close-ups in VV and VH |
 | `figures/gfw_detection_tiles.png` | Gallery of GFW vessel and non-vessel tiles |
@@ -871,6 +887,7 @@ full layout and commands.
 | `splits/training-v1.json`, `splits/README.md` | ✅ | Pilot partition policy, pinned inputs and evaluation constraints |
 | `splits/candidate-v2-inputs.json`, `splits/candidate-rtc-inputs.json` | ✅ | Pins for the native coastal-candidate and RTC experiments |
 | `splits/candidate-grd-inputs.json` | ✅ | Pins for the GRD experiment: label tables, 45 windows, 21 WorldCover tiles, EGM96 grid, five unavailable acquisitions |
+| `splits/candidate-grd-public-inputs.json` | ✅ | Pins for the fresh test: 131 public-partition windows, tiles, geoid, 19 exclusions with reasons |
 | `loading.toml` | ✅ | Validated raster priority, named position exports, online mode and required layers |
 | `raw/` | ❌ ignored | Original downloads and extracted archives (§5), plus LSEG samples |
 | `processed/ssdd_overlays/` | ❌ | 52 per-image SSDD overlay PNGs |
@@ -897,6 +914,7 @@ uv run --locked --extra ml python run.py --online pilot grd-alignment   # step 2
 uv run --locked --extra ml python run.py pilot candidate-grd            # step 3 experiment, ~11 min
 uv run --locked --extra ml python run.py --online pilot reveal-north-sea  # map, ~30 s after the above
 uv run --locked --extra ml python run.py pilot chip-ranker              # CNN ranker, ~18 min on CPU
+uv run --locked --extra ml python run.py --online pilot public-test     # fresh test, 9 GB first run
 uv run --locked --extra ml python run.py --online detect --scene <ESA product> --bbox W S E N  # GeoJSON
 ```
 
@@ -942,7 +960,9 @@ uv run --locked --extra ml python run.py --online detect --scene <ESA product> -
 | One GeoJSON contract (`sss-detections/1`) between the ML and the map | The React app can be built against real output while models improve; AIS is provider-neutral | An HTTP API first |
 | Without an AIS source every detection is "insufficient" | Follows the rule that poor or absent AIS never creates unmatched vessels | Treating absence of AIS as unmatched |
 | CNN rescoring of v3's pre-filtered peaks (97% validation recall), blend chosen on validation | Pixels add what 14 features miss; pre-filter keeps CPU cost manageable | Scoring all 1.5 M peaks; replacing v3 entirely |
-| Chip ranker as default for `run.py detect` | Better on validation and on both held-out sets, with no selection on them | v3 until the public-partition test |
+| Chip ranker as default for `run.py detect` | Better on validation, on both held-out sets and on the fresh public test | v3 |
+| Fresh test on the xView3 public partition, placed by geolocation | Only untouched reviewed data available; placement passed the validation response check | Region-held-out split of the development data |
+| Exclude a public acquisition only on a catalogue 404/410 | A network failure must never silently shrink a test set | Treating any failed request as absent |
 
 ## 9. Checks performed
 
@@ -1012,6 +1032,13 @@ the South China Sea still needs separate, locally reviewed data.
 - ✅ Previously evaluated, no selection: 95.2% at 29.7 (v3: 97.2% at 55.2); budget 69.6% (55.4%).
 - ✅ Reloaded weights reproduce the frozen queues exactly; 120 tests passed.
 
+**Fresh public-partition test, 2026-12-01** ([details](docs/public_test.md)):
+- ✅ Label placement by corrected geolocation: brightest pixel within 20 m for 55.0% of 11,653
+  vessels (validation 55%).
+- ✅ Frozen rankers scored once. Chip vs v3 at equal recall: 15.5 vs 25.3 (80%), 25.1 vs 46.9 (85%),
+  54.4 vs 85.5 (90%) additional alerts per 100 km². Chip lighter in 131 of 131 acquisitions.
+- ✅ 124 tests, ruff, black, mypy and the lockfile check passed.
+
 **Code quality:**
 - ✅ All 79 offline tests passed at the ML readiness check.
 - ✅ 105 tests, ruff, black and mypy passed after the GRD checks (2026-12-01).
@@ -1062,6 +1089,12 @@ the South China Sea still needs separate, locally reviewed data.
   nearest-vessel pairs, and flipped the correction. The sign is now chosen by median residuals.
 - Wind turbines made up most unmatched alerts; GFW's infrastructure layer now masks them.
 
+**Fresh public test (2026-12-01):**
+- The first run stopped after 20 minutes on a network error. Any failed catalogue request had been
+  treated as "absent", so a dropped connection could have silently excluded acquisitions. Only
+  404/410 now excludes (also in the GRD development pinning), and window downloads retry. The
+  rerun reused the 18 finished windows.
+
 **LSEG:**
 - `.env` was staged for commit. It is now unstaged and git-ignored.
 - Date parameters with unquoted times gave error 234. Quoted times are accepted but ignored (whole
@@ -1096,6 +1129,9 @@ the South China Sea still needs separate, locally reviewed data.
   Absolute workloads there are not comparable with full-scene numbers.
 - No ranker meets 90% recall within five additional alerts per 100 km². Whether better features
   or a chip model on each peak can close the gap is untested.
+- The fresh public test is now used too. No ranker reaches 90% recall within five additional
+  alerts per 100 km² (hindsight: 54 for 90%; about 60% recall at 5). Frozen high-recall cutoffs
+  transferred at 86% instead of 90%, lowest in the North Sea, Norway and Iceland.
 - The five untouched GRD test acquisitions are now used. Four overlap training areas from other
   dates. A fresh, ideally region-disjoint test set needs new reviewed acquisitions (e.g. the
   xView3 public partition, which requires a login).
@@ -1135,8 +1171,9 @@ model inference. Area-wide historical AIS coverage there remains unknown.
    under the relevant terms. Publish a new manifest for any changed split. Using SSDD for
    internal training would first require manual resolution of overlapping or duplicate crops.
 3. **Candidate evaluation.**
-   - ✅ Chip ranker beyond v3's plateau. Next: test it on the xView3 public partition
-     (`data/raw/xview3/public.csv`, 133 of 150 acquisitions on Planetary Computer).
+   - ✅ Chip ranker beyond v3's plateau, confirmed on 131 untouched public acquisitions.
+   - Next for the ranker: context beyond 320 m, fixed-structure persistence, and regional labels
+     for the South China Sea; any new comparison needs data not yet looked at.
    - Review roughly 100 top-ranked unresolved alerts blind, to estimate the unlabelled-vessel rate.
    - Obtain fresh reviewed acquisitions for the next untouched test; the current five are used.
    - The original logistic regression and CNN results still apply only to annotated centres.
@@ -1497,3 +1534,8 @@ Statements marked ❓ come from general background knowledge, not something we v
     equal recall.
   - Hainan box through `detect`: all 85 GFW predictions within 200 m of a detection.
   - 120 tests passed.
+- 2026-12-01. Fresh test on the xView3 public partition (`run.py pilot public-test`):
+  - 131 untouched acquisitions; labels placed by corrected geolocation.
+  - Chip ranker: 36–47% fewer alerts than v3 at equal recall, lighter in every acquisition.
+  - Budget queue: 59.2% recall against 50.6% for v3.
+  - Fixed exclusion on network errors. 124 tests passed. [Fresh test](docs/public_test.md)
