@@ -108,6 +108,22 @@ the 28 September 2020 overpass off Esbjerg:
 
 [Method, checks and limits](docs/north_sea_reveal.md)
 
+**General inference for the application, 1 December 2026.** `run.py detect --scene <product>
+--bbox W S E N [--ais file]` runs the whole chain for any Planetary Computer GRD product and box.
+It writes a GeoJSON file (`sss-detections/1`), the contract for the React map. On a North Sea box
+it reproduced the pinned reveal's 360 detections, queues and 358 of 360 statuses. On Hainan
+(18 March 2019) it produced 268 detections, all "insufficient AIS information". GFW published 85
+predictions in that box, and 84 of them lie within 200 m of one of ours (median 18 m apart).
+[Contract and checks](docs/inference.md)
+
+**Image-chip ranker, 1 December 2026.** A small CNN (81,000 parameters) rescores the peaks that
+v3 keeps, using 320 m radar patches. It was trained on the 29 GRD training acquisitions, and
+validation chose a blend of 0.75 CNN with 0.25 v3. On the five test acquisitions (a second look
+with no selection), the high-recall queue kept the same 95.4% recall with 16 instead of 33
+additional alerts per 100 km². The budget queue credited 72.5% instead of 65.2% at the same 3.0
+alerts per 100 km². It is now the default ranker for `run.py detect`. A fresh test on the xView3
+public partition is pending. [Method and results](docs/chip_ranker.md)
+
 The historical Hainan study returned two 80 × 80 raw-DN windows and 231 WGS84 parent
 control points. Both windows replayed offline with their original retrieval receipts.
 The viewport contained six GFW predictions and zero selected LSEG reports in the acquisition
@@ -247,8 +263,10 @@ detection.
 | Revised candidate stage | ✅ full-scene and fresh-window tests; recall and review workload measured |
 | Training data on Planetary Computer GRD | ✅ 45 pinned acquisition windows; label, geolocation and calibration checks |
 | Ranker trained on many acquisitions | ✅ 29 training acquisitions; high-recall workload 3.6× lower on untouched tests; both goals still unmet |
-| Model training (descriptors vs CNN) | ✅ fixed three-scene pilot, frozen North Sea evaluation |
+| Model training (descriptors vs CNN) | ✅ pilot on three scenes; repeated on 29 GRD acquisitions, where the CNN halves the workload |
+| Image-chip ranker | ✅ frozen on validation; default for `run.py detect`; fresh public-partition test pending |
 | Matching code | ✅ North Sea prototype: interpolated AIS, radar motion correction, reception rule, fixed-structure mask |
+| Inference entry point for the app | ✅ `run.py detect`: any product and box to GeoJSON (`docs/inference.md`) |
 | Backend and frontend application | 🔄 single-overpass static map (local HTML); no backend, no date/area selection |
 
 **What exists now:**
@@ -286,13 +304,15 @@ detection.
    121 when trained on Lagos alone. On validation the gain stopped after about 16 acquisitions,
    and recall at five alerts per 100 km² barely moved. The next lever is the features and
    model, not more of the same labels.
-7. **Models must be trained on the product they run on.** The xView3-trained v2 ranker,
+7. **Image patches beat hand-made peak features.** With enough reviewed acquisitions, a CNN on
+   320 m patches halved the high-recall workload of the 14-feature ranker at equal recall.
+8. **Models must be trained on the product they run on.** The xView3-trained v2 ranker,
    applied to raw GRD after brightness offsets, ranked worse than radar contrast alone at five
    alerts per 100 km².
-8. **Matching must correct the radar offset of moving ships.** Sentinel-1 shows a ship moving
+9. **Matching must correct the radar offset of moving ships.** Sentinel-1 shows a ship moving
    towards or away from it hundreds of metres along track (about 320 m at 10 knots across the
    swath). The prediction matched reviewed vessels: median observed-to-predicted ratio 0.97.
-9. **Fixed structures dominate "unmatched" near wind farms.** In the North Sea budget queue, 63
+10. **Fixed structures dominate "unmatched" near wind farms.** In the North Sea budget queue, 63
    of 111 unmatched alerts were reviewed non-vessels before GFW's infrastructure mask was applied.
 
 **Git history.** The data foundation was merged in PR #1 at `3365809`. Commit
@@ -771,6 +791,8 @@ shadow-ship-spotter/
 | `ml/grd.py` | Pinned Planetary Computer GRD windows, σ⁰ calibration, terrain- and geoid-corrected geolocation, WorldCover in radar geometry |
 | `ml/grd_review.py` | GRD label alignment and radiometry checks, many-acquisition ranker experiment |
 | `ml/reveal.py`, `ml/reveal_map.html` | North Sea reveal: AIS interpolation, radar motion correction, matching, statuses, map |
+| `ml/inference.py` | `run.py detect`: product resolution, window planning, scoring, matching, GeoJSON contract |
+| `ml/chip_ranker.py` | Patch extraction, CNN training on GRD acquisitions, validation selection, curves |
 
 **Scripts `scripts/`.** Run from the repository root with `uv run python -I scripts/<name>.py`. The
 `-I` flag stops downloaded files from shadowing Python modules.
@@ -800,6 +822,8 @@ shadow-ship-spotter/
 | `test_lseg_helpers.py` | Environment parsing, error classes, response parsing, timestamps, bounded interpolation, geometry and filters |
 | `test_grd_review.py` | GRD calibration and noise, geolocation corrections, row flip, WorldCover sampling, window choice, exact pooled evaluation, cutoff freezing, trade-off curves |
 | `test_reveal.py` | Slant range, motion-offset sign and size, track interpolation and staleness, match statuses, reception rule |
+| `test_inference.py` | Window planning, partial and missing coverage, size limit, AIS input contract, output keys |
+| `test_chip_ranker.py` | Patch channels and padding, blend fields, example weights, network output |
 
 **Notebook.** `notebooks/01_data_inspection.ipynb` reads the inventories (it works without raw
 data) and, when raw data is present, shows:
@@ -820,6 +844,8 @@ It runs cleanly from top to bottom.
 | `lseg_shipping_access_assessment.md` | Evidence from the LSEG Workspace investigation |
 | `grd_candidates.md` | Planetary Computer GRD training data: label alignment, geolocation, calibration, ranking |
 | `north_sea_reveal.md` | First end-to-end reveal: matching method, checks against reviewed labels, map, limits |
+| `inference.md` | `run.py detect` and the GeoJSON contract for the map application |
+| `chip_ranker.md` | CNN on candidate patches over v3: method, selection, results, caveats |
 | `figures/ssdd_overlays.png` | 12 SSDD images with COCO and VOC boxes |
 | `figures/xview3_<scene>_overlay.png` | For each xView3 scene, an overview with all labels plus four close-ups in VV and VH |
 | `figures/gfw_detection_tiles.png` | Gallery of GFW vessel and non-vessel tiles |
@@ -870,6 +896,8 @@ inputs (about 4.5 GB):
 uv run --locked --extra ml python run.py --online pilot grd-alignment   # step 2 checks, ~1 min
 uv run --locked --extra ml python run.py pilot candidate-grd            # step 3 experiment, ~11 min
 uv run --locked --extra ml python run.py --online pilot reveal-north-sea  # map, ~30 s after the above
+uv run --locked --extra ml python run.py pilot chip-ranker              # CNN ranker, ~18 min on CPU
+uv run --locked --extra ml python run.py --online detect --scene <ESA product> --bbox W S E N  # GeoJSON
 ```
 
 - **No account needed:** SSDD, GFW figshare, Planetary Computer.
@@ -911,6 +939,10 @@ uv run --locked --extra ml python run.py --online pilot reveal-north-sea  # map,
 | "Insufficient AIS information" unless a vessel heard at least once a minute is within 10 km | A conservative, measurable reception proxy | Assuming coverage; receiver range models (not available yet) |
 | Mask unmatched detections within 150 m of GFW offshore infrastructure (±1 month) | Turbines dominated unmatched alerts; no reviewed vessel within 3 km of a structure | Multi-date persistence of peaks (future) |
 | Static local HTML map (Leaflet, precomputed results) | Demonstrates the reveal flow with no backend; keeps AIS identities local | Publishing (Danish redistribution terms unreviewed) |
+| One GeoJSON contract (`sss-detections/1`) between the ML and the map | The React app can be built against real output while models improve; AIS is provider-neutral | An HTTP API first |
+| Without an AIS source every detection is "insufficient" | Follows the rule that poor or absent AIS never creates unmatched vessels | Treating absence of AIS as unmatched |
+| CNN rescoring of v3's pre-filtered peaks (97% validation recall), blend chosen on validation | Pixels add what 14 features miss; pre-filter keeps CPU cost manageable | Scoring all 1.5 M peaks; replacing v3 entirely |
+| Chip ranker as default for `run.py detect` | Better on validation and on both held-out sets, with no selection on them | v3 until the public-partition test |
 
 ## 9. Checks performed
 
@@ -967,6 +999,18 @@ the South China Sea still needs separate, locally reviewed data.
 - ✅ Matcher on reviewed vessels: 22/28 xView3 AIS-correlated vessels matched, 1/31 others.
 - ✅ Fixed-structure mask: 239/250 reviewed non-vessels flagged, 0/59 vessels.
 - ✅ Map rendered in headless Chrome: reveal button, queue switch, popups with radar patches.
+
+**General inference, 2026-12-01** ([details](docs/inference.md)):
+- ✅ North Sea box: 360/360 detections reproduced within 15 m, same queues, 358/360 same status.
+- ✅ Hainan 2019 box: 84/85 GFW predictions within 200 m of a detection (72 in the budget queue),
+  median 18 m apart.
+- ✅ Window planning: full, partial and no coverage; size limit; AIS input contract; output keys.
+
+**Image-chip ranker, 2026-12-01** ([details](docs/chip_ranker.md)):
+- ✅ Validation: 90.1% recall at 25.5 additional alerts per 100 km² (v3: 53.1); budget 61.3% (52.7%).
+- ✅ Test, no selection: 95.4% at 16.0 (v3: 33.4); budget 72.5% (65.2%) at 3.0.
+- ✅ Previously evaluated, no selection: 95.2% at 29.7 (v3: 97.2% at 55.2); budget 69.6% (55.4%).
+- ✅ Reloaded weights reproduce the frozen queues exactly; 120 tests passed.
 
 **Code quality:**
 - ✅ All 79 offline tests passed at the ML readiness check.
@@ -1091,13 +1135,14 @@ model inference. Area-wide historical AIS coverage there remains unknown.
    under the relevant terms. Publish a new manifest for any changed split. Using SSDD for
    internal training would first require manual resolution of overlapping or duplicate crops.
 3. **Candidate evaluation.**
-   - Improve ranking beyond v3's plateau (features or a chip model on retained peaks), selected on
-     the GRD validation pool.
+   - ✅ Chip ranker beyond v3's plateau. Next: test it on the xView3 public partition
+     (`data/raw/xview3/public.csv`, 133 of 150 acquisitions on Planetary Computer).
    - Review roughly 100 top-ranked unresolved alerts blind, to estimate the unlabelled-vessel rate.
    - Obtain fresh reviewed acquisitions for the next untouched test; the current five are used.
    - The original logistic regression and CNN results still apply only to annotated centres.
 4. **Map and reveal:**
    - ✅ North Sea single-overpass reveal (`run.py pilot reveal-north-sea`).
+   - ✅ General inference to GeoJSON (`run.py detect`); first Hainan run against GFW predictions.
    - Run the same chain on Hainan: v3 detections, GFW predictions and infrastructure; AIS shows
      "insufficient" until a source exists. Request the GFW API token for SCS AIS
      (https://globalfishingwatch.org/our-apis/tokens).
@@ -1446,3 +1491,9 @@ Statements marked ❓ come from general background knowledge, not something we v
   - Budget queue: 32 matched, 52 unmatched, 104 fixed structures, 14 insufficient AIS.
   - 63 of 76 AIS vessels were detected by the high-recall queue.
   - 112 tests passed. [North Sea reveal](docs/north_sea_reveal.md)
+- 2026-12-01. Added `run.py detect` (any GRD product and box to GeoJSON, `docs/inference.md`)
+  and the image-chip ranker (`run.py pilot chip-ranker`, `docs/chip_ranker.md`).
+  - Chip ranker: high-recall workload 33 → 16 additional alerts per 100 km² on the test pool at
+    equal recall.
+  - Hainan box through `detect`: all 85 GFW predictions within 200 m of a detection.
+  - 120 tests passed.

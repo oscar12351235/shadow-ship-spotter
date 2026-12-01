@@ -185,7 +185,7 @@ On the validation pool, the workload for 90% recall (best cutoff in hindsight, v
 | Additional alerts per 100 km² at 90% recall, mean (range) | 128 (104–159) | 115 (81–142) | 91 (74–120) | 74 (71–76) | 63 (57–72) | 64 |
 | Recall at 5 alerts per 100 km², mean | 48% | 48% | 46% | 50% | 56% | 53% |
 
-Going from one to eight acquisitions cuts the mean workload from 128 to 74 and narrows the spread between draws from 55 to 5 alerts per 100 km². Beyond about 16 the v2-sized model stops improving, and recall at the strict budget barely moves at all. With these 14 features, more of the same labels is no longer the main lever. The next gains have to come from the features and model: for example image chips around each peak, wider context, or adjudicated non-vessels in place of unreviewed background.
+Going from one to eight acquisitions cuts the mean workload from 128 to 74 and narrows the spread between draws from 55 to 5 alerts per 100 km². Beyond about 16 the v2-sized model stops improving, and recall at the strict budget barely moves at all. With these 14 features, more of the same labels is no longer the main lever. The next gains have to come from the features and model: for example image chips around each peak, wider context, or adjudicated non-vessels in place of unreviewed background. The [chip ranker](chip_ranker.md) followed: a CNN on image patches halves the high-recall workload at equal recall.
 
 ### Caveats
 

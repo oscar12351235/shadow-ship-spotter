@@ -83,10 +83,19 @@ def _identity(root: Path, parent: str, window: list[int], expected: dict | None)
 
 
 def fetch(
-    data: Path, alias: str, parent: str, window: list[int], expected: dict | None = None
+    data: Path,
+    alias: str,
+    parent: str,
+    window: list[int],
+    expected: dict | None = None,
+    root: str = ROOT,
 ) -> Path:
-    """Install one native window with its calibration and noise annotation, or verify it."""
-    dest = data / ROOT / alias
+    """Install one native window with its calibration and noise annotation, or verify it.
+
+    ``expected`` pins the file digests (experiments); without it the receipt's own digests are
+    still checked on every reuse (inference windows under another ``root``).
+    """
+    dest = data / root / alias
 
     def validate(root: Path) -> bool:
         return _identity(root, parent, window, expected)

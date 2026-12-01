@@ -69,6 +69,15 @@ mapped offshore structures. It shows the result on a local map:
 uv run --locked --extra ml python run.py --online pilot reveal-north-sea  # writes index.html
 ```
 
+A CNN on 320 m radar patches now rescores v3's candidates. It halves the review workload at
+equal recall ([chip ranker](docs/chip_ranker.md)). One command turns any Planetary Computer
+GRD product and box into GeoJSON for the map application ([inference](docs/inference.md)):
+
+```sh
+uv run --locked --extra ml python run.py pilot chip-ranker
+uv run --locked --extra ml python run.py --online detect --scene <ESA product name> --bbox W S E N
+```
+
 ## Where the project is now (2026-12-01)
 
 - ✅ **Step 2 (data foundation):**
@@ -102,6 +111,8 @@ Local secrets (e.g. the LSEG app key) go in a git-ignored `.env`; see `.env.exam
 | Everything, from scratch | [`context.md`](context.md) |
 | Running `run.py`, what each loader file does, and next steps | [Markdown walkthrough](docs/data_loader_walkthrough.md) · [Plain text](docs/data_loader_walkthrough.txt) |
 | How the loaders work together and how to explain them to teammates | [Flowcharts (PDF)](docs/data_loader_flowchart.pdf) · [Team presentation (PowerPoint)](docs/data_loader_presentation.pptx) |
+| Detections for any product and box, and the GeoJSON contract for the app | [`docs/inference.md`](docs/inference.md) |
+| The CNN ranker on candidate patches and how it compares with v3 | [`docs/chip_ranker.md`](docs/chip_ranker.md) |
 | Radar detections matched to AIS on one real overpass, with the map | [`docs/north_sea_reveal.md`](docs/north_sea_reveal.md) |
 | Training on Planetary Computer GRD: label alignment, geolocation, calibration, ranking | [`docs/grd_candidates.md`](docs/grd_candidates.md) |
 | Which historical AIS reports overlap real radar pixels, and how to review the Hainan scene | [AIS field check and blind radar review](docs/archived_ais_and_radar_review.md) |
