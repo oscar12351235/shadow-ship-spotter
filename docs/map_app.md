@@ -6,18 +6,18 @@ The map is the interface the project set out to build (`context.md` §2). Pick a
 
 ## Run it
 
+Build the map once (Node 20 or later), then start the backend. It serves both the map and the API on one address:
+
 ```sh
-# Terminal 1: the backend (Python)
+(cd frontend && npm install && npm run build)       # once, and after frontend changes
 uv sync --locked --extra ml --extra api --all-groups
 uv run --locked --extra ml --extra api python run.py --online serve --port 8000
-
-# Terminal 2: the map (Node 20 or later)
-cd frontend
-npm install
-npm run dev          # http://localhost:5173; /api is proxied to the backend
+# open http://127.0.0.1:8000/
 ```
 
-`npm run build` type-checks and builds `frontend/dist/`, and `npm run preview` serves it on port 4173 with the same proxy. `npm test` runs the unit tests.
+Use a port of 1024 or above; macOS refuses lower ports to normal users.
+
+While changing the frontend, run `cd frontend && npm run dev` as well and open http://localhost:5173. It reloads on save and proxies `/api` to the backend on port 8000. Without a build, `http://127.0.0.1:8000/` returns short instructions instead of the map. `npm test` runs the unit tests.
 
 ## What the user does
 
@@ -58,7 +58,7 @@ The page accepts URL parameters, so a teammate can open a specific case:
 For example:
 
 ```
-http://localhost:5173/?bbox=7.95,55.30,8.45,55.60&date=2020-09-28&reveal=1
+http://127.0.0.1:8000/?bbox=7.95,55.30,8.45,55.60&date=2020-09-28&reveal=1
 ```
 
 ## Checks

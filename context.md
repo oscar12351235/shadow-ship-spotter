@@ -953,7 +953,7 @@ uv run --locked --extra ml python run.py --online pilot reveal-north-sea  # map,
 uv run --locked --extra ml python run.py pilot chip-ranker              # CNN ranker, ~18 min on CPU
 uv run --locked --extra ml python run.py --online pilot public-test     # fresh test, 9 GB first run
 uv run --locked --extra ml --extra api python run.py --online serve --port 8000  # backend
-(cd frontend && npm install && npm run dev)                               # map, http://localhost:5173
+(cd frontend && npm install && npm run build)    # then the backend serves the map at http://127.0.0.1:8000/
 uv run --locked --extra ml python run.py --online detect --scene <ESA product> --bbox W S E N  # GeoJSON
 ```
 
@@ -1148,6 +1148,9 @@ the South China Sea still needs separate, locally reviewed data.
 - Wind turbines made up most unmatched alerts; GFW's infrastructure layer now masks them.
 
 **Backend and GFW (2026-12-01):**
+- Opening the backend's address showed `{"detail":"Not Found"}`, because the map ran on a
+  separate dev server. The backend now serves the built map at `/`, or setup instructions when it
+  is not built.
 - Merging the stacked PRs with branch deletion was blocked by a permission check. They were
   retargeted to `main` and merged in order without deleting branches; the merged branches remain
   on GitHub.

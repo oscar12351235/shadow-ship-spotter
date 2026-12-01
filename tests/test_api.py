@@ -59,7 +59,9 @@ def fake_discover(data, area, window, online=False):
 @pytest.fixture
 def client(tmp_path):
     return TestClient(
-        api.create_app(tmp_path, online=False, detect_fn=fake_detect, discover_fn=fake_discover)
+        api.create_app(
+            tmp_path, online=False, detect_fn=fake_detect, discover_fn=fake_discover, map_build=None
+        )
     )
 
 
@@ -202,3 +204,28 @@ def test_request_keys_ignore_naming_and_tiny_float_noise():
     assert api.request_key(a, "m") == api.request_key(b, "m")
     assert api.request_key(a, "m") != api.request_key(a, "other-model")
     assert json.dumps(api.DEV_ORIGINS)
+
+
+def test_root_serves_the_built_map_or_explains_how(tmp_path):
+    build = tmp_path / "dist"
+    build.mkdir()
+    (build / "index.html").write_text("<!doctype html><title>map</title>")
+    with_map = TestClient(
+        api.create_app(
+            tmp_path,
+            online=False,
+            detect_fn=fake_detect,
+            discover_fn=fake_discover,
+            map_build=build,
+        )
+    )
+    page = with_map.get("/?bbox=1,2,3,4")
+    assert page.status_code == 200 and "<title>map</title>" in page.text
+    assert with_map.get("/api/health").json()["status"] == "ok"
+    without = TestClient(
+        api.create_app(
+            tmp_path, online=False, detect_fn=fake_detect, discover_fn=fake_discover, map_build=None
+        )
+    )
+    body = without.get("/").json()
+    assert "npm run build" in body["build_the_map"] and body["api_reference"] == "/docs"

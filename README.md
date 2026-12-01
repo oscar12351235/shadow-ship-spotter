@@ -89,8 +89,9 @@ uv sync --locked --extra ml --extra api --all-groups
 uv run --locked --extra ml --extra api python run.py --online serve --port 8000
 ```
 
-The map itself is a React app in `frontend/` (`npm install && npm run dev`, then open
-http://localhost:5173). Its flow and URL parameters are in [map application](docs/map_app.md).
+The map is a React app in `frontend/`. Build it once (`cd frontend && npm install && npm run
+build`), start the backend as above, and open http://127.0.0.1:8000/. Its flow and URL
+parameters are in [map application](docs/map_app.md).
 
 ## Where the project is now (2026-12-01)
 

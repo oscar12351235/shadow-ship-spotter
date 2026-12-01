@@ -39,7 +39,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from ..data.contracts import Bounds, Interval, SourceError, sensing_interval
 from ..data.download import file_hash
-from ..paths import DATA_DIR
+from ..paths import DATA_DIR, REPO_ROOT
 
 RESULTS = "processed/detections/api"
 AIS_CACHE = "processed/detections/api-ais"
@@ -54,6 +54,7 @@ SCENE_PATTERN = (
     r"^S1[ABCD]_IW_GRD[HM]_1S[DS][VH]_\d{8}T\d{6}_\d{8}T\d{6}_\d{6}_[0-9A-F]{6}(_[0-9A-F]{4})?$"
 )
 DEV_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"]
+MAP_BUILD = REPO_ROOT / "frontend" / "dist"
 
 
 def parse_bbox(text: str) -> tuple[float, float, float, float]:
@@ -207,7 +208,9 @@ def create_app(
     detect_fn: Callable[..., dict] | None = None,
     discover_fn: Callable[..., Any] | None = None,
     origins: list[str] | None = None,
+    map_build: Path | None = MAP_BUILD,
 ) -> FastAPI:
+    """``map_build``: the built React app (``npm run build``), served at ``/`` when present."""
     from ..data.catalog import discover
     from ..ml.inference import detect
 
@@ -384,6 +387,23 @@ def create_app(
             events="available",
             tracks="no public endpoint",
         )
+
+    if map_build is not None and (map_build / "index.html").is_file():
+        from fastapi.staticfiles import StaticFiles
+
+        # Registered last, so every /api route above keeps priority.
+        app.mount("/", StaticFiles(directory=map_build, html=True), name="map")
+    else:
+
+        @app.get("/")
+        def root() -> dict:
+            return dict(
+                message="Shadow Ship Spotter API. The map is not built yet.",
+                build_the_map="cd frontend && npm install && npm run build; restart the server",
+                or_develop="cd frontend && npm run dev, then open http://localhost:5173",
+                api_reference="/docs",
+                health="/api/health",
+            )
 
     return app
 
