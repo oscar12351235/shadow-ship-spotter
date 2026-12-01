@@ -135,6 +135,17 @@ once on 131 acquisitions never used before: 11,751 reviewed vessels over 364,914
 
 [Fresh test](docs/public_test.md)
 
+**Backend and Global Fishing Watch, 1 December 2026.** PRs #2–#5 are merged into `main`.
+`run.py serve` starts a FastAPI backend: scene discovery, queued detection jobs with progress and
+caching, AIS for the layer shown before "Reveal", and GFW context. GFW with the project token:
+- **Works:** events (episodes, context only) and hourly AIS presence by flag.
+- **Not available:** per-vessel presence is paused by GFW, and no public track endpoint answered.
+- **South China Sea:** GFW recorded 7 hourly presence cells in the Hainan box over all of March
+  2019, and none on the overpass day. Historical AIS there is effectively absent, so detections
+  stay "insufficient AIS information".
+
+[Backend and GFW](docs/backend.md)
+
 The historical Hainan study returned two 80 × 80 raw-DN windows and 231 WGS84 parent
 control points. Both windows replayed offline with their original retrieval receipts.
 The viewport contained six GFW predictions and zero selected LSEG reports in the acquisition
@@ -279,7 +290,8 @@ detection.
 | Fresh test (xView3 public partition) | ✅ 131 untouched acquisitions: chip ranker 36–47% fewer alerts than v3 at equal recall |
 | Matching code | ✅ North Sea prototype: interpolated AIS, radar motion correction, reception rule, fixed-structure mask |
 | Inference entry point for the app | ✅ `run.py detect`: any product and box to GeoJSON (`docs/inference.md`) |
-| Backend and frontend application | 🔄 single-overpass static map (local HTML); no backend, no date/area selection |
+| Backend (FastAPI) | ✅ `run.py serve`: scenes, detection jobs, AIS, GFW context (`docs/backend.md`) |
+| Frontend (React map) | 📋 next; builds against the backend and the GeoJSON contract |
 
 **What exists now:**
 - Downloaded and validated training/evaluation data: xView3 (3 full scenes plus all label files),
@@ -353,7 +365,7 @@ Everything downloaded lives under `data/raw/` (≈ 21 GB) and `data/processed/` 
 | **CDSE** | The official ESA/Copernicus Sentinel archive | C1 discovery, candidate imagery source | **Useful** | ✅ exact catalogue hit, pixel compatibility unverified |
 | **LSEG Workspace (Eikon)** | Selected-vessel historical reports and latest-location snapshots | B and C2 within the sampled identifiers and times | **Limited** | ✅ prior licensed exports loaded offline |
 | **LSEG Vessel Tracking API** | Separate LSEG product: last 24 h of positions | B (live) | **Not useful now** | 📍 no key |
-| **GFW API** | GFW's online API: AIS-derived products, SAR detections, vessel identity | B and C2 for the SCS | **Probably useful** ❓ | 📍 token not requested |
+| **GFW API** | GFW's online API: AIS-derived events, gridded presence, vessel identity | Context for B and C2 in the SCS | **Useful as context** | ✅ token works; events and presence by flag answer; per-vessel presence paused; no tracks |
 | **DMA raw AIS** | Received AIS reports from Danish waters | C2 for validating matching | **Useful** (validation) | ✅ used for matching in the North Sea reveal |
 | **NOAA MarineCadastre AIS** | Raw AIS messages from US waters | — | **Not useful now** | 📍 |
 | **SARFish** | Public copy of the xView3 images in original ESA format, and the labels in that native grid | A (native-grid labels) | **Useful** | ✅ `GRD_validation.csv` used; images not downloaded |
@@ -687,7 +699,19 @@ Full evidence: `docs/lseg_shipping_access_assessment.md`. Samples (licensed, git
 **Is it useful?** **Not useful now.** There is no key: `VESSEL_TRACKING_API_KEY` is absent, and
 the endpoint answers HTTP 401 without one. 24 hours is too short for our imagery. Not tested.
 
-### 5.9 Global Fishing Watch API / Data Download Portal — **Probably useful** ❓ (Needs B, C2)
+### 5.9 Global Fishing Watch API / Data Download Portal — **Useful as context**; no position-level AIS yet (Needs B, C2)
+
+**Tested with the project token on 2026-12-01** ([details](docs/backend.md#global-fishing-watch-what-the-token-gives-today)):
+- **Works:**
+  - events (fishing, gaps, encounters, loitering, port visits);
+  - hourly AIS presence in 0.01° cells grouped by flag;
+  - vessel identity search.
+- **Not available:**
+  - presence grouped by vessel answered 404 ("temporarily unavailable");
+  - no public track endpoint answered.
+- **Hainan:** only 7 presence records in the box for all of March 2019.
+- **Consequence:** GFW gives context and future reception evidence, but not the positions at the
+  overpass that matching needs.
 
 **What it is.** GFW's online services. Free self-service registration gives a personal token.
 Use must be non-commercial (CC BY-NC 4.0), with limits of 50,000 requests/day and 1.5 M/month.
@@ -807,6 +831,8 @@ shadow-ship-spotter/
 | `ml/inference.py` | `run.py detect`: product resolution, window planning, scoring, matching, GeoJSON contract |
 | `ml/chip_ranker.py` | Patch extraction, CNN training on GRD acquisitions, validation selection, curves |
 | `ml/public_test.py` | Fresh test: public-partition selection, pinning, label placement, frozen scoring, regions |
+| `api/app.py` | FastAPI backend: scenes, detection jobs, AIS, GFW context (`run.py serve`) |
+| `data/gfw.py` | GFW API v3 adapter: events, hourly presence, feature status |
 
 **Scripts `scripts/`.** Run from the repository root with `uv run python -I scripts/<name>.py`. The
 `-I` flag stops downloaded files from shadowing Python modules.
@@ -839,6 +865,7 @@ shadow-ship-spotter/
 | `test_inference.py` | Window planning, partial and missing coverage, size limit, AIS input contract, output keys |
 | `test_chip_ranker.py` | Patch channels and padding, blend fields, example weights, network output |
 | `test_public_test.py` | Regions, inverse geolocation, label placement, 404-only exclusion, download retries |
+| `test_api.py` | Every endpoint with fakes: job lifecycle, caching, failures, validation, CORS, GFW parsing |
 
 **Notebook.** `notebooks/01_data_inspection.ipynb` reads the inventories (it works without raw
 data) and, when raw data is present, shows:
@@ -862,6 +889,7 @@ It runs cleanly from top to bottom.
 | `inference.md` | `run.py detect` and the GeoJSON contract for the map application |
 | `chip_ranker.md` | CNN on candidate patches over v3: method, selection, results, caveats |
 | `public_test.md` | Fresh test of all frozen rankers on 131 untouched public acquisitions |
+| `backend.md` | HTTP API for the map application, job model, GFW capabilities |
 | `figures/ssdd_overlays.png` | 12 SSDD images with COCO and VOC boxes |
 | `figures/xview3_<scene>_overlay.png` | For each xView3 scene, an overview with all labels plus four close-ups in VV and VH |
 | `figures/gfw_detection_tiles.png` | Gallery of GFW vessel and non-vessel tiles |
@@ -915,6 +943,7 @@ uv run --locked --extra ml python run.py pilot candidate-grd            # step 3
 uv run --locked --extra ml python run.py --online pilot reveal-north-sea  # map, ~30 s after the above
 uv run --locked --extra ml python run.py pilot chip-ranker              # CNN ranker, ~18 min on CPU
 uv run --locked --extra ml python run.py --online pilot public-test     # fresh test, 9 GB first run
+uv run --locked --extra ml --extra api python run.py --online serve --port 8000  # backend
 uv run --locked --extra ml python run.py --online detect --scene <ESA product> --bbox W S E N  # GeoJSON
 ```
 
@@ -963,6 +992,8 @@ uv run --locked --extra ml python run.py --online detect --scene <ESA product> -
 | Chip ranker as default for `run.py detect` | Better on validation, on both held-out sets and on the fresh public test | v3 |
 | Fresh test on the xView3 public partition, placed by geolocation | Only untouched reviewed data available; placement passed the validation response check | Region-held-out split of the development data |
 | Exclude a public acquisition only on a catalogue 404/410 | A network failure must never silently shrink a test set | Treating any failed request as absent |
+| FastAPI backend with one detection worker and an on-disk result cache | Jobs are CPU- and memory-heavy; repeated requests are instant; the React app needs only HTTP | Calling Python from the frontend; a job queue service |
+| GFW events and presence as context layers only | Episodes and hourly cells are not positions at the overpass; matching them would invent matches | Matching against event positions |
 
 ## 9. Checks performed
 
@@ -1039,6 +1070,14 @@ the South China Sea still needs separate, locally reviewed data.
   54.4 vs 85.5 (90%) additional alerts per 100 km². Chip lighter in 131 of 131 acquisitions.
 - ✅ 124 tests, ruff, black, mypy and the lockfile check passed.
 
+**Backend, 2026-12-01** ([details](docs/backend.md)):
+- ✅ Live server checked end to end:
+  - scene discovery, including the "no imagery" day;
+  - Hainan and North Sea detection jobs with stages and caching (10 s and 14 s);
+  - Danish AIS (12,481 reports);
+  - GFW events (198 near Hainan) and presence (729 North Sea records; 0 for Hainan that day).
+- ✅ 131 tests, ruff, black, mypy and the lockfile check passed.
+
 **Code quality:**
 - ✅ All 79 offline tests passed at the ML readiness check.
 - ✅ 105 tests, ruff, black and mypy passed after the GRD checks (2026-12-01).
@@ -1089,6 +1128,15 @@ the South China Sea still needs separate, locally reviewed data.
   nearest-vessel pairs, and flipped the correction. The sign is now chosen by median residuals.
 - Wind turbines made up most unmatched alerts; GFW's infrastructure layer now masks them.
 
+**Backend and GFW (2026-12-01):**
+- Merging the stacked PRs with branch deletion was blocked by a permission check. They were
+  retargeted to `main` and merged in order without deleting branches; the merged branches remain
+  on GitHub.
+- GFW's gateway rejected Python's default User-Agent (Cloudflare error 1010); the adapter sends
+  its own.
+- GFW presence grouped by vessel answered 404 ("temporarily unavailable"). Presence grouped by
+  flag works.
+
 **Fresh public test (2026-12-01):**
 - The first run stopped after 20 minutes on a network error. Any failed catalogue request had been
   treated as "absent", so a dropped connection could have silently excluded acquisitions. Only
@@ -1111,8 +1159,10 @@ the South China Sea still needs separate, locally reviewed data.
 ## 11. Open questions and blockers
 
 **Data and radiometry:**
-- **AIS for the SCS at image times** (the main blocker). GFW API token not requested; point-level
-  tracks unconfirmed. LSEG has sparse selected-identifier history and unknown area reception.
+- **AIS for the SCS at image times** (the main blocker). The GFW token gives events and hourly
+  presence by flag, but no positions at the overpass (per-vessel presence paused, no public
+  tracks). GFW recorded almost no AIS in the Hainan box in March 2019. LSEG has sparse
+  selected-identifier history and unknown area reception.
 - How "insufficient AIS information" will be measured, e.g. AIS message density nearby in the same
   hour.
 - Calibration and geolocation of Planetary Computer GRD are implemented and checked against
@@ -1180,9 +1230,10 @@ model inference. Area-wide historical AIS coverage there remains unknown.
 4. **Map and reveal:**
    - ✅ North Sea single-overpass reveal (`run.py pilot reveal-north-sea`).
    - ✅ General inference to GeoJSON (`run.py detect`); first Hainan run against GFW predictions.
-   - Run the same chain on Hainan: v3 detections, GFW predictions and infrastructure; AIS shows
-     "insufficient" until a source exists. Request the GFW API token for SCS AIS
-     (https://globalfishingwatch.org/our-apis/tokens).
+   - ✅ Hainan through `detect` and the backend; AIS "insufficient" (GFW shows almost no AIS there).
+   - ✅ GFW token tested: events and hourly presence as context.
+   - Next: React map against `run.py serve` (`docs/backend.md`); later, GFW presence as
+     reception evidence, and per-vessel presence or tracks if GFW restores them.
    - Replace the reception proxy with receiver coverage where a provider publishes it.
    - Connect the date/area selector to the verified discovery and study interfaces.
    - Choose demo scene(s) from `gfw_sar_scs_scenes.csv`, preferring later dates with better AIS.
@@ -1539,3 +1590,8 @@ Statements marked ❓ come from general background knowledge, not something we v
   - Chip ranker: 36–47% fewer alerts than v3 at equal recall, lighter in every acquisition.
   - Budget queue: 59.2% recall against 50.6% for v3.
   - Fixed exclusion on network errors. 124 tests passed. [Fresh test](docs/public_test.md)
+- 2026-12-01. Merged PRs #2–#5. Added the FastAPI backend (`run.py serve`, `docs/backend.md`)
+  and the GFW adapter.
+  - GFW events and hourly presence by flag work; per-vessel presence is paused; no public tracks.
+  - Hainan box: 7 GFW presence records in all of March 2019.
+  - Live endpoints checked; 131 tests passed.

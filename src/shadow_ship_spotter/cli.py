@@ -96,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     det.add_argument("--no-chips", action="store_true", help="omit radar patches")
     det.add_argument("--output", type=Path, help="GeoJSON path (default under processed/)")
+    srv = commands.add_parser("serve", help="run the HTTP backend for the map application")
+    srv.add_argument("--host", default="127.0.0.1")
+    srv.add_argument("--port", type=int, default=8000)
     raster = commands.add_parser("window", help="read pixels on a named product's native grid")
     for cmd in (raster, app):
         cmd.add_argument("--scene", required=True, help="complete ESA product name")
@@ -209,6 +212,15 @@ def main(argv: list[str] | None = None) -> int:
                     summary = compare(a.data, work)
                 work.rename(dest)
             print(json.dumps({"output": str(dest), "summary": summary}, indent=2, allow_nan=False))
+            return 0
+        if a.command == "serve":
+            if find_spec("fastapi") is None or find_spec("uvicorn") is None:
+                raise ValueError("Install the API extra with uv sync --extra ml --extra api")
+            import uvicorn
+
+            from .api.app import create_app
+
+            uvicorn.run(create_app(a.data, online=bool(a.online)), host=a.host, port=a.port)
             return 0
         if a.command == "detect":
             from .ml.inference import default_output, write
