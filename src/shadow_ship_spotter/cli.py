@@ -44,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
             "candidate-review",
             "candidate-grd",
             "grd-alignment",
+            "reveal-north-sea",
         ),
     )
     pilot.add_argument("--output", type=Path, help="new directory for the completed run")
@@ -97,12 +98,19 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.command == "pilot":
             if (
-                a.stage in ("candidates", "candidate-rtc", "candidate-grd", "grd-alignment")
+                a.stage
+                in (
+                    "candidates",
+                    "candidate-rtc",
+                    "candidate-grd",
+                    "grd-alignment",
+                    "reveal-north-sea",
+                )
                 and find_spec("sklearn") is None
             ):
                 raise ValueError("Install the ML extra with uv sync --extra ml")
             version = {"lagos": "v1", "classifiers": "v1"}.get(
-                a.stage, "v3" if "grd" in a.stage else "v2"
+                a.stage, "v3" if "grd" in a.stage or "reveal" in a.stage else "v2"
             )
             dest = a.output or a.data / "processed/ml-pilot" / version / a.stage
             if dest.exists():
@@ -125,6 +133,11 @@ def main(argv: list[str] | None = None) -> int:
                     baseline = a.data / "processed/ml-pilot/v1/lagos"
                     make_review(a.data, baseline, work / "patches")
                     summary = {"sample": "24 unassociated candidates and 8 excluded vessel centres"}
+                elif a.stage == "reveal-north-sea":
+                    from .ml.reveal import run as reveal
+
+                    full = reveal(a.data, work, bool(a.online))
+                    summary = {k: full[k] for k in ("detections", "ais", "doppler_check")}
                 elif a.stage == "grd-alignment":
                     from .ml.grd_review import alignment_headline, run_alignment
 

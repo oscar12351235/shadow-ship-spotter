@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadow Ship Spotter: North Sea reveal, 28 September 2020</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, sans-serif; color: #0b0b0b; }
+  #map { position: absolute; inset: 0 360px 0 0; }
+  #side { position: absolute; top: 0; right: 0; bottom: 0; width: 360px; overflow: auto;
+          background: #fcfcfb; border-left: 1px solid #e6e5e0; padding: 16px; box-sizing: border-box; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  .muted { color: #52514e; font-size: 12px; }
+  button#reveal { width: 100%; margin: 12px 0; padding: 12px; font-size: 15px; font-weight: 600;
+          color: #fff; background: #2a78d6; border: 0; border-radius: 6px; cursor: pointer; }
+  button#reveal:disabled { background: #86b6ef; cursor: default; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  td { padding: 3px 0; border-bottom: 1px solid #eeede8; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px;
+         border: 2px solid #fcfcfb; box-shadow: 0 0 0 1px #c9c8c2; vertical-align: -1px; }
+  label { display: block; margin: 4px 0; }
+  .popup img { width: 144px; height: 144px; image-rendering: pixelated; display: block; margin-bottom: 6px; }
+  .popup td { font-size: 12px; padding: 1px 8px 1px 0; border: 0; }
+  .note { font-size: 12px; background: #f4f3ef; padding: 8px; border-radius: 4px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="side">
+  <h1>North Sea, 28 Sep 2020, 17:18 UTC</h1>
+  <div class="muted">Sentinel-1A overpass; Planetary Computer GRD window; Danish Maritime Authority AIS (±30 min, interpolated to each pixel row's imaging time).</div>
+  <table id="aiscounts"></table>
+  <button id="reveal">Reveal hidden vessels</button>
+  <div id="after" hidden>
+    <table id="counts"></table>
+    <label><input type="radio" name="q" value="budget" checked> Budget queue (fewest alerts)</label>
+    <label><input type="radio" name="q" value="high_recall"> High-recall queue</label>
+    <label><input type="checkbox" id="radar" checked> Radar image</label>
+    <label><input type="checkbox" id="apparent"> AIS positions moved by radar motion offset</label>
+    <label><input type="checkbox" id="infra"> GFW offshore infrastructure (model output, ±1 month)</label>
+  </div>
+  <div class="note" id="caution"></div>
+  <div class="muted" id="prov" style="margin-top:8px"></div>
+</div>
+<script>
+const P = __PAYLOAD__;
+const BOUNDS = __BOUNDS__;
+const COLORS = { matched: "#2a78d6", unmatched: "#eb6834", fixed_structure: "#1baf7a", insufficient: "#8d8c86" };
+const LABELS = { matched: "Matched to AIS", unmatched: "Unmatched (AIS reception shown nearby)",
+  fixed_structure: "Fixed structure (GFW offshore infrastructure)", insufficient: "Insufficient AIS information" };
+const map = L.map("map", { preferCanvas: true }).fitBounds(BOUNDS);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  { maxZoom: 16, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+const radar = L.imageOverlay("radar.png", BOUNDS, { opacity: 0.85,
+  attribution: "Contains modified Copernicus Sentinel data (2020)" });
+L.rectangle(BOUNDS, { color: "#52514e", weight: 1, fill: false, dashArray: "4 4" }).addTo(map);
+const fmt = (v, d = 0) => v === null || v === undefined ? "n/a" : Number(v).toFixed(d);
+const row = (k, v) => `<tr><td class="muted">${k}</td><td>${v}</td></tr>`;
+
+const aisLayer = L.layerGroup().addTo(map);
+const apparentLayer = L.layerGroup();
+for (const a of P.ais) {
+  const html = `<div class="popup"><b>AIS ${a.mmsi}</b> ${a.name || ""}<table>` +
+    row("Type", a.type || "n/a") + row("Transponder", a.transponder) + row("Length", fmt(a.length_m) + " m") +
+    row("Speed / course", fmt(a.sog_kn, 1) + " kn / " + fmt(a.cog_deg) + "°") +
+    row("Position", a.method + ", nearest report " + a.gap_s + " s away") +
+    (a.state === "positioned" ? row("Radar motion offset", a.displacement_m + " m along track") +
+      row("Radar", a.reason) : row("State", "stale: not used for matching")) +
+    `</table></div>`;
+  L.circleMarker([a.lat, a.lon], { radius: 4, color: "#0b0b0b", weight: 1, fillColor: "#fcfcfb",
+    fillOpacity: 1, opacity: a.state === "stale" ? 0.4 : 1 }).bindPopup(html).addTo(aisLayer);
+  if (a.state === "positioned") {
+    L.polyline([[a.lat, a.lon], [a.apparent_lat, a.apparent_lon]], { color: "#0b0b0b", weight: 1, dashArray: "2 3" }).addTo(apparentLayer);
+    L.circleMarker([a.apparent_lat, a.apparent_lon], { radius: 3, color: "#0b0b0b", weight: 1, fillOpacity: 0 }).addTo(apparentLayer);
+  }
+}
+const s = P.summary;
+document.getElementById("aiscounts").innerHTML =
+  `<tr><td>AIS vessels in the window at the overpass</td><td class="n">${s.ais.positioned_at_overpass}</td></tr>` +
+  `<tr><td>…with only stale reports</td><td class="n">${s.ais.stale}</td></tr>`;
+
+let detLayer = L.layerGroup();
+function draw(queue) {
+  detLayer.remove(); detLayer = L.layerGroup();
+  const shown = P.detections.filter(d => queue === "high_recall" || d.queue === "budget");
+  const n = { matched: 0, unmatched: 0, fixed_structure: 0, insufficient: 0 };
+  for (const d of shown) {
+    n[d.status]++;
+    const html = `<div class="popup"><img src="data:image/png;base64,${d.chip}" alt="Radar patch, VV, 480 m across">` +
+      `<b>${LABELS[d.status]}</b><table>` +
+      row("Position", d.lat.toFixed(5) + ", " + d.lon.toFixed(5)) + row("Imaged", d.acquired + " UTC") +
+      row("Model", P.model) + row("Review score", d.score + " (rank " + d.rank + ")") +
+      row("Radar contrast", d.contrast) + row("Queue", d.queue === "budget" ? "budget and high-recall" : "high-recall only") +
+      (d.mmsi ? row("Matched AIS", d.mmsi + " at " + d.distance_m + " m") : "") +
+      row("AIS reception nearby", d.reception ? "demonstrated" : "not demonstrated") +
+      row("Result", P.computed) + `</table></div>`;
+    L.circleMarker([d.lat, d.lon], { radius: 6, color: "#fcfcfb", weight: 2, fillColor: COLORS[d.status],
+      fillOpacity: 1 }).bindPopup(html).addTo(detLayer);
+  }
+  detLayer.addTo(map); aisLayer.bringToFront && aisLayer.eachLayer(l => l.bringToFront());
+  document.getElementById("counts").innerHTML =
+    `<tr><td>Radar detections</td><td class="n">${shown.length}</td></tr>` +
+    Object.keys(n).map(k => `<tr><td><span class="key" style="background:${COLORS[k]}"></span>${LABELS[k]}</td><td class="n">${n[k]}</td></tr>`).join("");
+}
+document.getElementById("reveal").onclick = (e) => {
+  e.target.disabled = true; e.target.textContent = "Detections shown (precomputed)";
+  document.getElementById("after").hidden = false; radar.addTo(map); draw("budget");
+};
+document.querySelectorAll("input[name=q]").forEach(r => r.onchange = () => draw(r.value));
+document.getElementById("radar").onchange = (e) => e.target.checked ? radar.addTo(map) : radar.remove();
+const infraLayer = L.layerGroup();
+for (const f of P.structures) {
+  L.circleMarker([f.lat, f.lon], { radius: 3, color: "#1baf7a", weight: 1, fillOpacity: 0 })
+    .bindPopup(`GFW structure: ${f.label}`).addTo(infraLayer);
+}
+document.getElementById("infra").onchange = (e) => e.target.checked ? infraLayer.addTo(map) : infraLayer.remove();
+document.getElementById("apparent").onchange = (e) => e.target.checked ? apparentLayer.addTo(map) : apparentLayer.remove();
+document.getElementById("caution").textContent = s.caution + " Small vessels need not carry AIS, and shore receivers do not see everything.";
+document.getElementById("prov").textContent = `Model: ${P.model}. Matching gate ${s.gate_m} m. ${P.computed}.`;
+</script>
+</body>
+</html>
