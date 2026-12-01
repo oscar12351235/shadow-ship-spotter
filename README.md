@@ -48,6 +48,15 @@ The revised candidate stage raised full-scene Lagos recall from 47.0% to 97.6%. 
 Lagos and Adriatic radar windows it reached 85.0% and 50.0%. The review queues and measured
 alert workloads are available for the next modelling round. [Run the revised detector and inspect its results](docs/candidate_stage.md)
 
+Models can now train on the radar product the application reads. Planetary Computer serves 45
+of the 50 reviewed xView3 acquisitions as the identical GRD products. Their native-grid labels,
+calibration and corrected geolocation (median 5.5 m) are checked in
+[GRD training data](docs/grd_candidates.md):
+
+```sh
+uv run --locked --extra ml python run.py --online pilot grd-alignment
+```
+
 ## Where the project is now (2026-12-01)
 
 - ✅ **Step 2 (data foundation):**
@@ -81,6 +90,7 @@ Local secrets (e.g. the LSEG app key) go in a git-ignored `.env`; see `.env.exam
 | Everything, from scratch | [`context.md`](context.md) |
 | Running `run.py`, what each loader file does, and next steps | [Markdown walkthrough](docs/data_loader_walkthrough.md) · [Plain text](docs/data_loader_walkthrough.txt) |
 | How the loaders work together and how to explain them to teammates | [Flowcharts (PDF)](docs/data_loader_flowchart.pdf) · [Team presentation (PowerPoint)](docs/data_loader_presentation.pptx) |
+| Training on Planetary Computer GRD: label alignment, geolocation, calibration, ranking | [`docs/grd_candidates.md`](docs/grd_candidates.md) |
 | Which historical AIS reports overlap real radar pixels, and how to review the Hainan scene | [AIS field check and blind radar review](docs/archived_ais_and_radar_review.md) |
 | Loading policy, verified workflows and product compatibility | [`docs/data_layer.md`](docs/data_layer.md) |
 | What each data source contains, what it is for, whether it is useful, licences | [`docs/data_sources.md`](docs/data_sources.md) |

@@ -35,7 +35,8 @@ def training_rows(scans, features):
     return pd.concat(rows, ignore_index=True)
 
 
-def fit(scans, features):
+def fit(scans, features, n_estimators=64, max_depth=3, learning_rate=0.08):
+    """Defaults reproduce the frozen v2 ranker."""
     train = training_rows(scans, features)
     masses = {"matched_vessel": 0.50, "reviewed_non_vessel": 0.10, "unreviewed_background": 0.40}
     counts = train.groupby(["scene", "outcome"]).candidate_id.transform("size")
@@ -44,9 +45,9 @@ def fit(scans, features):
         raise ValueError("priority training needs reviewed vessels, non-vessels and background")
     model = GradientBoostingClassifier(
         init="zero",
-        n_estimators=64,
-        learning_rate=0.08,
-        max_depth=3,
+        n_estimators=n_estimators,
+        learning_rate=learning_rate,
+        max_depth=max_depth,
         min_samples_leaf=8,
         random_state=4104,
     )
@@ -68,6 +69,7 @@ def fit(scans, features):
             features=features,
             trees=trees,
             learning_rate=model.learning_rate,
+            max_depth=max_depth,
             counts=train.outcome.value_counts().to_dict(),
             training_scenes=sorted(train.scene.unique()),
         ),
@@ -85,7 +87,8 @@ def scores(peaks, model):
             np.asarray(state[k]) for k in ("left", "right", "feature", "threshold", "value")
         ]
         nodes = np.zeros(len(values), dtype=int)
-        for _ in range(3):
+        # Models saved before depth was recorded (frozen v2) used depth-3 trees.
+        for _ in range(model.get("max_depth", 3)):
             go = idx[left[nodes] >= 0]
             current = nodes[go]
             nodes[go] = np.where(

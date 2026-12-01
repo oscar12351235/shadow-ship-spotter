@@ -232,5 +232,15 @@
     "access": "Planetary Computer public STAC and scoped Azure SAS; credentials excluded from receipts",
     "local_path": "data/raw/pc-rtc-candidate-pilot/",
     "input_manifest": "data/splits/candidate-rtc-inputs.json"
+  },
+  "sentinel_1_grd_candidate_windows": {
+    "status": "45 of the 50 reviewed xView3 validation acquisitions found on Planetary Computer as the identical ESA product; one pinned 6144 x 6144 native window each",
+    "product": "Sentinel-1 IW GRDH digital numbers in native radar geometry, with calibration and noise annotation from the same SAFE product",
+    "collection": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/sentinel-1-grd",
+    "labels": "data/raw/xview3/GRD_validation.csv (SARFish native-grid copy of the reviewed xView3 labels; rows counted from the last line)",
+    "role": "Candidate-ranking training, validation and test data on the application's own radar product",
+    "access": "Planetary Computer public STAC and scoped Azure SAS; credentials excluded from receipts",
+    "local_path": "data/raw/pc-grd-candidate-pilot/",
+    "input_manifest": "data/splits/candidate-grd-inputs.json"
   }
 }

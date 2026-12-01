@@ -72,6 +72,15 @@ The team can now review actual candidates and collect training examples. Automat
 classification needs better ranking and another untouched evaluation. [Candidate methods,
 before/after results, source access and reproduction](docs/candidate_stage.md)
 
+**Training data on the application's radar product, 1 December 2026.** Planetary Computer
+serves 45 of the 50 reviewed xView3 acquisitions as the identical ESA GRD product. SARFish's
+native-grid copy of the labels (`GRD_validation.csv`) counts rows from the last image line.
+With that flip, labels sit on radar returns in every window: 55% have their brightest nearby
+pixel within 20 m, against 13% for random pixels. The product's control points, corrected for
+terrain and the EGM96 geoid, place 4,268 reviewed vessels a median 5.5 m from their published
+positions, against 24.7 m uncorrected. Calibrated σ⁰ differs from xView3's rasters by +0.9 to
++3.1 dB over water. [Checks, numbers and reproduction](docs/grd_candidates.md)
+
 The historical Hainan study returned two 80 × 80 raw-DN windows and 231 WGS84 parent
 control points. Both windows replayed offline with their original retrieval receipts.
 The viewport contained six GFW predictions and zero selected LSEG reports in the acquisition
@@ -209,6 +218,8 @@ detection.
 | Historical scene discovery, bounded inputs and offline replay | ✅ Python API, CLI and preview script |
 | CFAR baseline | ✅ full Lagos scene, candidates and reviewed-label scoring |
 | Revised candidate stage | ✅ full-scene and fresh-window tests; recall and review workload measured |
+| Training data on Planetary Computer GRD | ✅ 45 pinned acquisition windows; label, geolocation and calibration checks |
+| Ranker trained on many acquisitions | 🔄 experiment implemented (`run.py pilot candidate-grd`); results being documented |
 | Model training (descriptors vs CNN) | ✅ fixed three-scene pilot, frozen North Sea evaluation |
 | Matching code | 📋 not started; rules drafted |
 | Backend and frontend application | 📋 not started |
@@ -219,16 +230,22 @@ detection.
 - A proven, account-free way to fetch real SCS satellite images (Microsoft Planetary Computer).
 - A comparison layer for the SCS: GFW's AIS-matched satellite detections, 2017–2021.
 - Selected historical LSEG reports and dated Search exports, available offline in this checkout.
+- Reviewed training and test data on the application's own product: 45 pinned Planetary Computer
+  GRD windows with native-grid labels, σ⁰ calibration and corrected control-point geolocation
+  ([GRD checks](docs/grd_candidates.md)).
 - A product-specific resolver, preview interface, ML experiments and ranked review queues in `run.py`.
   The application still needs regional inference, matching, an HTTP backend and a map UI.
 
 **Most important findings so far:**
 1. **xView3 supplies projected, calibrated training imagery** from Europe and West Africa.
-   The SCS application currently retrieves raw radar-grid DN, with different processing.
+   The SCS application retrieves raw radar-grid DN. 45 of the 50 reviewed acquisitions are also
+   on Planetary Computer as the identical ESA product, so models can now train on raw GRD.
 2. **SSDD's official train/test split leaks** (duplicate images on both sides), so it is a
    separate benchmark in the current manifest.
 3. **Fetching SCS imagery works anonymously** (Planetary Computer, about 10 s for a 30 km window).
-   The pixels need calibration before a model trained on xView3 can use them.
+   Calibration to σ⁰ and geolocation from the product's own annotation are implemented. The
+   control points need terrain and geoid corrections: 24.7 m → 5.5 m median error on 4,268
+   reviewed vessels, and up to 852 m uncorrected beside mountains.
 4. **There is no complete AIS source for the SCS at image times yet.** The biggest open problem:
    - GFW's table contains its detections and matching outcomes, including unmatched predictions.
    - LSEG provided selected-vessel history and a dated, capped Search interface.
@@ -244,7 +261,7 @@ detection.
 
 ## 5. Data sources: what each contains, what it is for, whether it is useful
 
-Everything downloaded lives under `data/raw/` (≈ 16 GB) and `data/processed/` (≈ 70 MB). Both are
+Everything downloaded lives under `data/raw/` (≈ 21 GB) and `data/processed/` (≈ 0.7 GB). Both are
 **git-ignored and never committed**. URLs, licences, checksums and dates for every source are in
 `data/sources.json`. Access mechanics and citations are in `docs/data_sources.md`.
 
@@ -256,26 +273,28 @@ Everything downloaded lives under `data/raw/` (≈ 16 GB) and `data/processed/` 
 | **SSDD** | 1,160 small radar image chips with ship boxes, no location or date | A (benchmark) | **Limited** | ✅ downloaded and validated |
 | **GFW detection tiles** | 11,965 small Sentinel-1 patches labelled vessel / not vessel | A (classifier) | **Useful** | ✅ downloaded and validated |
 | **GFW SAR vessel detections 2017–2021** | 23 M model predictions with GFW's own matching | Separate published comparison, scene selection | **Useful** | ✅ local SCS Parquet |
-| **Planetary Computer Sentinel-1 GRD** | Free online archive of Sentinel-1 images, readable without an account | C1 | **Essential** | ✅ access proven |
+| **Planetary Computer Sentinel-1 GRD** | Free online archive of Sentinel-1 images, readable without an account | C1; A (identical products of 45 reviewed xView3 acquisitions) | **Essential** | ✅ access proven; 45 training windows pinned, calibrated and geolocated |
 | **CDSE** | The official ESA/Copernicus Sentinel archive | C1 discovery, candidate imagery source | **Useful** | ✅ exact catalogue hit, pixel compatibility unverified |
 | **LSEG Workspace (Eikon)** | Selected-vessel historical reports and latest-location snapshots | B and C2 within the sampled identifiers and times | **Limited** | ✅ prior licensed exports loaded offline |
 | **LSEG Vessel Tracking API** | Separate LSEG product: last 24 h of positions | B (live) | **Not useful now** | 📍 no key |
 | **GFW API** | GFW's online API: AIS-derived products, SAR detections, vessel identity | B and C2 for the SCS | **Probably useful** ❓ | 📍 token not requested |
 | **DMA raw AIS** | Received AIS reports from Danish waters | C2 for validating matching | **Useful** (validation) | ✅ North Sea day and overpass extract verified |
 | **NOAA MarineCadastre AIS** | Raw AIS messages from US waters | — | **Not useful now** | 📍 |
-| **SARFish** | Public copy of the xView3 images in original ESA format | A (more scenes) | **Limited** | 📍 |
+| **SARFish** | Public copy of the xView3 images in original ESA format, and the labels in that native grid | A (native-grid labels) | **Useful** | ✅ `GRD_validation.csv` used; images not downloaded |
+| **ESA WorldCover 2020** | 10 m global land-cover map; class 80 is permanent water | Water search mask | **Useful** | ✅ 21 tiles pinned |
+| **EGM96 geoid grid** | Height of mean sea level above the WGS84 ellipsoid (NGA, public domain) | C1 geolocation at sea | **Useful** | ✅ pinned (2.7 MB) |
 | **LS-SSDD** | Large-scene version of SSDD | A | **Not useful now** | ❓ not investigated |
 
 **Coverage of each need:**
 - **A (training/evaluation): covered.**
-  - xView3 is the primary dataset.
+  - xView3 is the primary dataset. Its reviewed labels now also serve on Planetary Computer GRD.
   - GFW tiles serve the classifier stage.
   - SSDD is a literature benchmark.
 - **B (initial AIS map): no complete source for the SCS.**
   - LSEG gives a partial layer for recent dates.
   - The GFW detections table supplies a separate historical comparison layer.
   - The GFW API is untested.
-- **C1 (imagery):** verified Planetary Computer native-DN reads. CDSE pixel fallback is disabled pending compatibility evidence.
+- **C1 (imagery):** verified Planetary Computer native-DN reads, σ⁰ calibration and corrected geolocation. CDSE pixel fallback is disabled pending compatibility evidence.
 - **C2 (AIS at image time):**
   - Covered only partially for recent images (LSEG).
   - The Danish DMA archive is a candidate for a separate regional study. No DMA data was loaded here.
@@ -490,8 +509,13 @@ cloud-optimised files.
 - Search uses a standard STAC API.
 - Reading only needs a free, anonymous token.
 
-**What we have** (`data/raw/planetary_computer/S1B_IW_GRDH_1SDV_20190318T104813_…_01CDA6/`, 16 MB):
-one 3072 × 3072 px window (about 30 km) of the 2019-03-18 10:48 UTC image off south-east Hainan.
+**What we have:**
+- `data/raw/planetary_computer/S1B_IW_GRDH_1SDV_20190318T104813_…_01CDA6/` (16 MB): one
+  3072 × 3072 px window (about 30 km) of the 2019-03-18 10:48 UTC image off south-east Hainan.
+- `data/raw/pc-grd-candidate-pilot/<xView3 id>/` (3.3 GB): one 6144 × 6144 px window from each of
+  45 reviewed xView3 acquisitions, with the product's calibration and noise annotation
+  (`vv.tif`, `vh.tif`, `calibration-*.xml`, `noise-*.xml`, `receipt.json` with all 231 control
+  points). Pinned in `data/splits/candidate-grd-inputs.json`.
 
 | File | Content |
 |---|---|
@@ -507,8 +531,14 @@ one 3072 × 3072 px window (about 30 km) of the 2019-03-18 10:48 UTC image off s
 **Is it useful?** **Essential.** It is the only imagery route that is proven and needs no account.
 
 Caveats:
-- Pixel values must be calibrated to σ⁰/dB to resemble xView3's inputs.
-- Images are in radar geometry and need geolocation through their tie points.
+- Pixel values must be calibrated to σ⁰/dB. `ml/grd.py` does this from the product's own
+  calibration annotation. Over water, the result is 0.9–2.8 dB (VV) and 2.5–3.1 dB (VH) above
+  xView3's rasters of the same overpasses, so xView3-trained models need an offset.
+- Images are in radar geometry. The tie points sit at terrain height and sea tie points at
+  ellipsoid height 0. Corrected for both (terrain and EGM96 geoid), they place reviewed vessels a
+  median 5.5 m from their published positions ([evidence](docs/grd_candidates.md)).
+- Five of the 50 reviewed xView3 acquisitions are absent from its catalogue.
+- Downloads here averaged about 4 MB/s: 3.3 GB took about 15 minutes with five parallel reads.
 - It is a third-party service, subject to its terms.
 
 Proof figure: `docs/figures/scs_reveal_feasibility.png`, with GFW's detections for the same image
@@ -623,16 +653,20 @@ extract supplies real positions for testing a matching method. Hainan reception 
 **Is it useful?** **Not useful now.** None of our scenes are in US waters. It remains a fallback for
 method validation.
 
-### 5.12 SARFish — **Limited**
+### 5.12 SARFish — **Useful** for its native-grid labels
 
 **What it is.** An Australian (DSTG) public Hugging Face dataset containing the *original* ESA
 files (GRD and SLC) of all 753 xView3 scenes. GRD zips are 0.5–1.2 GB each, 673 GB in total.
 
 **What we can use it for.** Getting more xView3 scenes without the expiring xView3 links, or using
-complex SLC data. Its labels are the `GRD_*.csv` files above.
+complex SLC data. Its labels are the `GRD_*.csv` files above. `GRD_validation.csv` is now in use
+with the identical products from Planetary Computer; its rows count from the last image line
+([evidence](docs/grd_candidates.md#sarfish-counts-grd-rows-from-the-last-line)).
 
-**Is it useful?** **Limited.** xView3's own processed rasters are easier to use, and we already
-have the labels. Not downloaded.
+**Is it useful?** **Useful**, for `GRD_validation.csv`: the reviewed labels in the native GRD grid
+that Planetary Computer serves. Its rows count from the last image line, a convention we
+established from all 45 available acquisitions. Its imagery was not downloaded; Planetary
+Computer has the same products.
 
 ### 5.13 LS-SSDD-v1.0 — **Not useful now**
 
@@ -689,6 +723,8 @@ shadow-ship-spotter/
 | `data/http.py`, `storage.py` | Bounded transfers, transactional window cache, integrity checks and atomic publication |
 | `data/observations.py`, `search_exports.py`, `reference.py` | Position observations, registry candidates and published predictions with separate provenance and coverage |
 | `data/training.py`, `study.py`, `cli.py` | Fixed sample assembly, historical scene preparation and command-line consumers |
+| `ml/grd.py` | Pinned Planetary Computer GRD windows, σ⁰ calibration, terrain- and geoid-corrected geolocation, WorldCover in radar geometry |
+| `ml/grd_review.py` | GRD label alignment and radiometry checks, many-acquisition ranker experiment |
 
 **Scripts `scripts/`.** Run from the repository root with `uv run python -I scripts/<name>.py`. The
 `-I` flag stops downloaded files from shadowing Python modules.
@@ -716,6 +752,7 @@ shadow-ship-spotter/
 | `test_study_inputs.py` | Scene, position, registry and prediction inputs, empty/partial response semantics, split and CLI integration |
 | `test_data_helpers.py` (6) | IoU, box matching, VOC parsing, checksum verification, xView3 link-list parsing |
 | `test_lseg_helpers.py` | Environment parsing, error classes, response parsing, timestamps, bounded interpolation, geometry and filters |
+| `test_grd_review.py` | GRD calibration and noise, geolocation corrections, row flip, WorldCover sampling, window choice, exact pooled evaluation |
 
 **Notebook.** `notebooks/01_data_inspection.ipynb` reads the inventories (it works without raw
 data) and, when raw data is present, shows:
@@ -734,6 +771,7 @@ It runs cleanly from top to bottom.
 | `validation_results.md` | What was checked on each dataset, the actual numbers, and what they imply |
 | `map_reveal_data_assessment.md` | What the map and "Reveal" interaction need step by step; realistic demo routes; draft matching rules |
 | `lseg_shipping_access_assessment.md` | Evidence from the LSEG Workspace investigation |
+| `grd_candidates.md` | Planetary Computer GRD training data: label alignment, geolocation, calibration, ranking |
 | `figures/ssdd_overlays.png` | 12 SSDD images with COCO and VOC boxes |
 | `figures/xview3_<scene>_overlay.png` | For each xView3 scene, an overview with all labels plus four close-ups in VV and VH |
 | `figures/gfw_detection_tiles.png` | Gallery of GFW vessel and non-vessel tiles |
@@ -757,12 +795,16 @@ full layout and commands.
 | `inventory/gfw_sar_scs_scenes.csv` | ✅ | One row per SCS scene: GFW detection counts by match category, used to pick demo scenes |
 | `inventory/gfw_sar_detections_summary.json` | ✅ | Global and SCS summary of the GFW detections table |
 | `splits/training-v1.json`, `splits/README.md` | ✅ | Pilot partition policy, pinned inputs and evaluation constraints |
+| `splits/candidate-v2-inputs.json`, `splits/candidate-rtc-inputs.json` | ✅ | Pins for the native coastal-candidate and RTC experiments |
+| `splits/candidate-grd-inputs.json` | ✅ | Pins for the GRD experiment: label tables, 45 windows, 21 WorldCover tiles, EGM96 grid, five unavailable acquisitions |
 | `loading.toml` | ✅ | Validated raster priority, named position exports, online mode and required layers |
 | `raw/` | ❌ ignored | Original downloads and extracted archives (§5), plus LSEG samples |
 | `processed/ssdd_overlays/` | ❌ | 52 per-image SSDD overlay PNGs |
 | `processed/xview3_labels_downloaded.csv` | ❌ | Row-level xView3 labels of the 3 scenes with our checks (never commit: licence) |
 | `processed/gfw_sar_detections_scs.parquet` | ❌ | SCS subset of GFW detections |
 | `processed/gfw_scenes/` | ❌ | Per-scene GFW detections cached by the LSEG probe |
+| `raw/pc-grd-candidate-pilot/`, `raw/geoid/`, `raw/worldcover-2020-v100/` | ❌ | GRD windows, EGM96 grid and WorldCover tiles for the GRD experiment |
+| `processed/ml-pilot/v3/` | ❌ | GRD alignment checks, cached peak scans and ranker experiment outputs |
 
 ## 7. Setting up and reproducing everything
 
@@ -772,7 +814,15 @@ uv run pytest
 uv run ruff check . && uv run black --check . && uv run mypy src
 ```
 
-Every download, extraction and validation command is listed in `data/README.md`.
+Every download, extraction and validation command is listed in `data/README.md`. The GRD
+checks and experiment run with the ML extra; add `--online` the first time to fetch the pinned
+inputs (about 4.5 GB):
+
+```bash
+uv run --locked --extra ml python run.py --online pilot grd-alignment   # step 2 checks, ~1 min
+uv run --locked --extra ml python run.py pilot candidate-grd            # step 3 experiment, ~11 min
+```
+
 - **No account needed:** SSDD, GFW figshare, Planetary Computer.
 - **xView3:** needs a personal login and fresh link lists.
 - **LSEG probe:** needs the Workspace desktop app running and `EIKON_APP_KEY` in `.env`.
@@ -796,6 +846,13 @@ Every download, extraction and validation command is listed in `data/README.md`.
 | LSEG tests use GFW's AIS-matched MMSIs from our own scenes, resolved MMSI → LSEG id | Real vessels known to be present at the image time; identifiers never assumed interchangeable | Arbitrary well-known vessels |
 | Never send the Eikon key to the Vessel Tracking API | Separate product and credential | Trying the Eikon key there |
 | LSEG only for a recent-image demo; historical scenes keep the GFW layer (plus GFW token or DMA AIS) | Measured sparsity and no historical area query | LSEG for everything |
+| Train and evaluate candidate ranking on Planetary Computer GRD with SARFish native-grid labels | Same product as the application; 45 reviewed acquisitions instead of 3 | xView3 dB rasters (different processing, expired links); RTC (terrain-flattened γ⁰, different product) |
+| One 6144 × 6144 window per acquisition, placed at the densest reviewed vessels | 4,268 of 10,757 vessels for 3.3 GB; reproducible from the label file | Full scenes (tens of GB); smaller 4096 windows (fewer reviewed vessels) |
+| Acquisition roles from the unchanged `training-v1.json` rule; three already-reported tests kept apart | No re-assignment after seeing data; five untouched test acquisitions remain | A new split |
+| Read SARFish rows as `height − 1 − row` | Literal rows were 16–158 km off; flipped rows land on returns in all 45 windows | — |
+| σ⁰ calibration without thermal-noise subtraction | Most consistent offset from xView3; no non-positive power in calm water | Noise subtraction (matches only bright VV water) |
+| Geolocate with control points corrected for terrain and EGM96 geoid, using a fixed IW incidence model | Median 24.7 → 5.5 m; one label above 500 m instead of 22 | Plain interpolation; downloading annotation for exact incidence angles |
+| Treat WorldCover-unclassified pixels as ocean | Beyond its coastal buffer (≥ 33 km from land in Lagos) water is unclassified and sea-like | Excluding offshore water; the xView3 ocean mask (not available for GRD) |
 
 ## 9. Checks performed
 
@@ -827,8 +884,21 @@ has 325 and 751 respectively. Each xView3 split has one acquisition, with no acq
 group shared across splits. This supports a pilot comparison. Regional performance in
 the South China Sea still needs separate, locally reviewed data.
 
+**GRD label and product checks, 2026-12-01** ([details](docs/grd_candidates.md)):
+- ✅ 45 of 50 reviewed acquisitions found on Planetary Computer with identical full product
+  names; their 231 control points equal the SAFE annotation grid.
+- ✅ Row convention: flipped labels sit on returns in all 45 windows. Median window: 11.3 dB mean
+  VV excess at the label, brightest pixel within 20 m for 55% of vessels (13% for random pixels).
+  On xView3's own rasters of three overpasses the 20 m rate is 63–68%.
+- ✅ Geolocation: 4,268 vessels a median 5.5 m (90th percentile 14.2 m) from their published
+  positions after terrain and geoid correction.
+- ✅ Radiometry against xView3 on three shared overpasses: water and vessel-peak offsets measured
+  in both bands, with and without noise subtraction.
+- ✅ Incidence model within about 1° of five products' annotated angles.
+
 **Code quality:**
 - ✅ All 79 offline tests passed at the ML readiness check.
+- ✅ 105 tests, ruff, black and mypy passed after the GRD checks (2026-12-01).
 - ✅ `ruff`, `black` and `mypy` clean.
 - ✅ The notebook executes.
 
@@ -852,6 +922,21 @@ the South China Sea still needs separate, locally reviewed data.
 **Planetary Computer:**
 - Id lookups failed with the ESA suffix. Planetary Computer ids drop it; lookup fixed.
 
+**GRD training data (2026-12-01):**
+- SARFish GRD labels geolocated 16–158 km from their published positions. Its rows count from the
+  last image line; reading `height − 1 − row` fixed all 45 acquisitions. The first Lagos window
+  had been chosen with literal rows, so it was deleted and refetched.
+- Thermal-noise-subtracted σ⁰ came out 10 dB below xView3 at Lagos, where calm water sits at the
+  noise level. Calibration without noise subtraction tracks xView3 consistently and is used.
+- WorldCover leaves open ocean unclassified beyond its coastal buffer, which would have removed
+  offshore water from the search. Unclassified pixels are now ocean.
+- Control-point interpolation put sea pixels up to 852 m off beside mountains (Norway, Croatia,
+  Iceland, Bioko) and 20–70 m off elsewhere. Corrected for terrain height and the EGM96 geoid.
+  A first version of the correction had the wrong sign and made errors worse; the test suite now
+  fixes the direction.
+- Five acquisitions are absent from Planetary Computer and are listed as unavailable.
+- Process pools need the `__main__` guard on macOS; both entry points have it.
+
 **LSEG:**
 - `.env` was staged for commit. It is now unstaged and git-ignored.
 - Date parameters with unquoted times gave error 234. Quoted times are accepted but ignored (whole
@@ -872,13 +957,20 @@ the South China Sea still needs separate, locally reviewed data.
   tracks unconfirmed. LSEG has sparse selected-identifier history and unknown area reception.
 - How "insufficient AIS information" will be measured, e.g. AIS message density nearby in the same
   hour.
-- Planetary Computer pixels are uncalibrated and in radar geometry. Calibration and geolocation
-  steps are needed before an xView3-trained model can be applied.
+- Calibration and geolocation of Planetary Computer GRD are implemented and checked against
+  xView3 labels outside the SCS. Hainan itself has no reviewed labels to repeat the check.
+- What processing produced xView3's radiometry: it matches noise-subtracted σ⁰ only over bright
+  VV water. GRD vessel peaks are 1.6–2.3 dB brighter, plausibly from xView3's resampling. ❓
+- SARFish labels sit about half a pixel (5 m) towards lower columns; cause unknown, not corrected.
+- Geolocation ignores tides and sea-surface topography, and the incidence model is good to about
+  1°. Residual median 5.5 m on the 45 windows.
+- GRD windows were placed at the densest reviewed vessels, which over-represents busy coasts.
 - GFW tile band order and scaling, and GFW's matching algorithm details.
 
 **xView3:**
 - Signed links expire on **2026-11-23 at 21:04 UTC**. More scenes need a fresh login.
-- The `public` partition labels and the SARFish label files were not downloaded.
+- The `public` partition labels were not downloaded. The SARFish `GRD_*.csv` label files are
+  local; `GRD_validation.csv` is in use.
 
 **LSEG:**
 - The desktop session cannot back a hosted backend without a platform licence. ❓
@@ -911,7 +1003,8 @@ model inference. Area-wide historical AIS coverage there remains unknown.
 4. **Map and reveal:**
    - Connect the date/area selector to the verified discovery and study interfaces.
    - Choose demo scene(s) from `gfw_sar_scs_scenes.csv`, preferring later dates with better AIS.
-   - Implement σ⁰ calibration for Planetary Computer data.
+   - ✅ σ⁰ calibration and corrected geolocation for Planetary Computer data (`ml/grd.py`);
+     apply them to the Hainan window and its published GFW predictions.
    - Request a GFW API token.
 5. **LSEG recent-image demo:**
    - Take a Sentinel-1 image from the last few days over the SCS.
@@ -963,6 +1056,11 @@ Statements marked ❓ come from general background knowledge, not something we v
 | GCP | *Ground Control Points*: tie points (pixel ↔ lat/lon) embedded in GRD products, used to geolocate images that are still in radar geometry. Our Planetary Computer scene has 231. |
 | Radar geometry vs map projection | GRD from Planetary Computer/CDSE is in the satellite's geometry and needs GCPs. xView3 rasters are already projected to a UTM grid. |
 | Revisit | How often the same place is imaged: roughly 6–12 days in the open SCS, more often near coasts (our catalogue query). |
+| Incidence angle | Angle between the radar beam and the vertical at the ground: about 31° (near range) to 46° (far range) across a Sentinel-1 IW swath. |
+| NESZ / noise-equivalent level | The thermal noise power of the instrument expressed as σ⁰. Calm water near this level is barely above noise. |
+| Thermal noise subtraction | Removing the annotated noise power from DN² before calibration. Not applied in our GRD experiments. |
+| Geoid / EGM96 | The geoid is mean sea level extended under land; EGM96 gives its height above the WGS84 ellipsoid (+12 to +66 m in our windows). |
+| SARFish GRD labels | `GRD_validation.csv`: xView3's reviewed labels in the native GRD pixel grid, with rows counted from the last line. |
 
 **Geospatial and data formats**
 
@@ -1110,7 +1208,24 @@ Statements marked ❓ come from general background knowledge, not something we v
     Aligned `README.md`, `data/README.md`, `docs/data_sources.md`,
     `docs/map_reveal_data_assessment.md` and `docs/validation_results.md` with the same approach.
 
-**Deliberately not done yet:**
+**GRD training data and checks (2026-12-01).**
+
+16. **Inputs.** Found 45 of the 50 reviewed acquisitions on Planetary Computer as identical products.
+    Chose one 6144 × 6144 window per acquisition at its densest reviewed vessels. Fetched the
+    windows with calibration and noise annotation, plus 21 WorldCover tiles and the EGM96 grid,
+    and pinned them all.
+17. **Labels.** Discovered the SARFish row convention from geolocation residuals, then confirmed it
+    from radar returns at the labels and from one-pixel shift tests.
+18. **Radiometry.** Compared calibrated GRD with xView3 on three shared overpasses, with and without
+    noise subtraction, over water and at vessel peaks. Kept calibration without noise subtraction.
+19. **Geolocation.** Traced large residuals to terrain-height control points beside mountains and
+    the remaining latitude trend to the geoid. Corrected both, verified on all 4,268 vessels.
+20. **Water mask.** Sampled WorldCover in radar geometry and treated its unclassified offshore
+    pixels as ocean.
+21. **Code and docs.** Added `ml/grd.py`, `ml/grd_review.py`, `run.py pilot grd-alignment`, 11 tests
+    and `docs/grd_candidates.md`.
+
+**Deliberately not done yet** (as of 2026-11-23):
 - No model training, feature engineering or data split.
 - No CFAR or pipeline code, backend or frontend.
 - No CDSE account or GFW token.
@@ -1190,3 +1305,11 @@ Statements marked ❓ come from general background knowledge, not something we v
   reproduced the complete peak lists, both queue selections, learned scores and all metrics.
   All 94 tests, Ruff, Black's Python checks, mypy and the lockfile check passed.
   [Measured progress and remaining ranking errors](docs/candidate_stage.md)
+- 2026-12-01. Committed the ML pilot and candidate stage on branch `ml-pilot-candidate-stage`.
+  Pinned one 6144 × 6144 Planetary Computer GRD window for each of 45 reviewed xView3
+  acquisitions (29 train, 8 validation, 8 test under the unchanged split rule); five are absent
+  from its catalogue. Found that SARFish GRD label rows count from the last line. Added σ⁰
+  calibration from product annotation, control-point geolocation corrected for terrain height
+  and the EGM96 geoid (median 5.5 m on 4,268 vessels), and WorldCover sampling in radar
+  geometry. `run.py pilot grd-alignment` reproduces the checks offline. 105 tests passed.
+  [GRD checks](docs/grd_candidates.md)

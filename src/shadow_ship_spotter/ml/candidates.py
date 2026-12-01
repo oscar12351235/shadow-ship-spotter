@@ -205,7 +205,8 @@ def patch_features(bands, water, rows, cols):
     ]
 
 
-def scan_grid(scene, labels, vv, vh, owi, covers, rtc, side=1024):
+def scan_grid(scene, labels, vv, vh, owi, covers, rtc, side=1024, lonlat=None):
+    """Scan aligned bands. ``lonlat(rows, cols)`` geolocates grids without an affine transform."""
     area = 0
     parts = []
     # Account for the 10-pixel mask, background ring and maximum filter.
@@ -286,7 +287,9 @@ def scan_grid(scene, labels, vv, vh, owi, covers, rtc, side=1024):
         else []
     )
     cand["candidate_id"] = [f"{scene.alias}-v2-{i:07d}" for i in range(len(cand))]
-    if len(cand):
+    if len(cand) and lonlat is not None:
+        cand["lon"], cand["lat"] = lonlat(cand.row.to_numpy(), cand.col.to_numpy())
+    elif len(cand):
         xs, ys = rasterio.transform.xy(vv.transform, cand.row, cand.col, offset="center")
         cand["lon"], cand["lat"] = transform(vv.crs, "EPSG:4326", xs, ys)
     else:

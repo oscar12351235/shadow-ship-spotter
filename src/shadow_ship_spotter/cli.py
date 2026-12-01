@@ -35,7 +35,16 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     pilot = commands.add_parser("pilot", help="run an offline xView3 ML experiment")
     pilot.add_argument(
-        "stage", choices=("lagos", "classifiers", "candidates", "candidate-rtc", "candidate-review")
+        "stage",
+        choices=(
+            "lagos",
+            "classifiers",
+            "candidates",
+            "candidate-rtc",
+            "candidate-review",
+            "candidate-grd",
+            "grd-alignment",
+        ),
     )
     pilot.add_argument("--output", type=Path, help="new directory for the completed run")
     train = commands.add_parser("training", help="inspect a pinned sample and the partition counts")
@@ -87,9 +96,14 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("supply --zone or --bbox")
     try:
         if a.command == "pilot":
-            if a.stage in ("candidates", "candidate-rtc") and find_spec("sklearn") is None:
+            if (
+                a.stage in ("candidates", "candidate-rtc", "candidate-grd", "grd-alignment")
+                and find_spec("sklearn") is None
+            ):
                 raise ValueError("Install the ML extra with uv sync --extra ml")
-            version = "v1" if a.stage in ("lagos", "classifiers") else "v2"
+            version = {"lagos": "v1", "classifiers": "v1"}.get(
+                a.stage, "v3" if "grd" in a.stage else "v2"
+            )
             dest = a.output or a.data / "processed/ml-pilot" / version / a.stage
             if dest.exists():
                 raise ValueError(f"{dest} already exists. Use --output for a new run.")
@@ -111,6 +125,15 @@ def main(argv: list[str] | None = None) -> int:
                     baseline = a.data / "processed/ml-pilot/v1/lagos"
                     make_review(a.data, baseline, work / "patches")
                     summary = {"sample": "24 unassociated candidates and 8 excluded vessel centres"}
+                elif a.stage == "grd-alignment":
+                    from .ml.grd_review import alignment_headline, run_alignment
+
+                    summary = alignment_headline(run_alignment(a.data, work, bool(a.online)))
+                elif a.stage == "candidate-grd":
+                    from .ml.grd_review import headline
+                    from .ml.grd_review import run as grd_study
+
+                    summary = headline(grd_study(a.data, work, bool(a.online)))
                 elif a.stage == "candidates":
                     from .ml.candidates import run as candidates
 
