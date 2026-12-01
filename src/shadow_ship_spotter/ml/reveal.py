@@ -251,7 +251,25 @@ def track_positions(ais: pd.DataFrame, frame: Frame, when) -> pd.DataFrame:
             method=method,
         )
         out.append(row)
-    return pd.DataFrame(out)
+    columns = [
+        "mmsi",
+        "name",
+        "ship_type",
+        "transponder",
+        "length_m",
+        "instant",
+        "reports",
+        "median_interval_s",
+        "x",
+        "y",
+        "vx",
+        "vy",
+        "sog_kn",
+        "cog_deg",
+        "gap_s",
+        "method",
+    ]
+    return pd.DataFrame(out, columns=columns)
 
 
 def radar_displacement(geo: Geometry, xy: np.ndarray, vel: np.ndarray, sign: float = 1.0):
@@ -360,8 +378,11 @@ def classify(
     """Assign detections to apparent AIS positions; return per-detection and per-vessel status."""
     live = vessels[vessels.method != "stale"].reset_index(drop=True)
     stale = vessels[vessels.method == "stale"].reset_index(drop=True)
-    true_xy = live[["x", "y"]].to_numpy()
-    offset, shift = radar_displacement(geo, true_xy, live[["vx", "vy"]].to_numpy(), sign)
+    true_xy = live[["x", "y"]].to_numpy(dtype=float).reshape(-1, 2)
+    if len(live):
+        offset, shift = radar_displacement(geo, true_xy, live[["vx", "vy"]].to_numpy(float), sign)
+    else:
+        offset, shift = np.zeros((0, 2)), np.zeros(0)
     apparent = true_xy + offset
     pairs = assign(apparent, det_xy, gate) if len(live) and len(det_xy) else []
     status = np.full(len(det_xy), "unmatched", dtype=object)

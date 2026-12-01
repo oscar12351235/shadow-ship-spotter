@@ -60,4 +60,4 @@ The feature classifier called most non-vessels vessels. The CNN missed 303 of 32
 
 ## Follow-up
 
-The coastal-mask revision, review of unassociated Lagos peaks and candidate-centred ranking are complete. The follow-up reports both whole-scene tests and two fresh acquisition windows, including how many alerts must be reviewed to recover the vessels. [Candidate-stage revision](candidate_stage.md)
+With 29 training acquisitions on the GRD product, the comparison reverses: a CNN on candidate patches halves the review workload of the descriptor model at equal recall ([chip ranker](chip_ranker.md)). The coastal-mask revision, review of unassociated Lagos peaks and candidate-centred ranking are complete. The follow-up reports both whole-scene tests and two fresh acquisition windows, including how many alerts must be reviewed to recover the vessels. [Candidate-stage revision](candidate_stage.md)

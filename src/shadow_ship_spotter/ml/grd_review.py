@@ -172,17 +172,19 @@ def window_labels(table, shore, alias, window, height: int) -> pd.DataFrame:
 
 
 class GrdWindow:
-    """One pinned acquisition window, calibrated on demand."""
+    """One acquisition window, calibrated on demand. Experiment windows are pinned; inference
+    windows (``spec["files"]`` absent) are verified against their own receipt."""
 
-    def __init__(self, data: Path, pins: dict, alias: str, online: bool):
+    def __init__(self, data: Path, pins: dict, alias: str, online: bool, root: str = grd.ROOT):
         self.data, self.pins, self.alias = data, pins, alias
         self.spec = pins["windows"][alias]
         self.parent = self.spec["parent"]
         self.col0, self.row0, self.width, self.height = self.spec["window"]
-        root = data / grd.ROOT / alias
-        if not root.exists() and not online:
+        if not (data / root / alias).exists() and not online:
             raise ValueError(f"missing GRD window for {alias}; use --online to fetch")
-        self.root = grd.fetch(data, alias, self.parent, self.spec["window"], self.spec["files"])
+        self.root = grd.fetch(
+            data, alias, self.parent, self.spec["window"], self.spec.get("files"), root
+        )
         self.receipt = json.loads((self.root / "receipt.json").read_text())
         self.geoid = grd.Geoid(grd.geoid_grid(data, pins.get("geoid"), online))
         self.geo = grd.Geolocation(self.receipt["gcps"], geoid=self.geoid)
@@ -245,7 +247,7 @@ class GrdWindow:
                 source=COLLECTION,
                 asset=f"{self.parent}/measurement",
                 product=grd.PRODUCT,
-                revision=self.spec["files"]["vv.tif"],
+                revision=self.receipt["files"]["vv.tif"]["sha256"],
                 transformations=(
                     "native-grid window",
                     "thermal-noise-corrected sigma0 dB from product annotation",

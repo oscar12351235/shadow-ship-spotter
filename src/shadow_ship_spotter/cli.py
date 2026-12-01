@@ -45,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
             "candidate-grd",
             "grd-alignment",
             "reveal-north-sea",
+            "chip-ranker",
         ),
     )
     pilot.add_argument("--output", type=Path, help="new directory for the completed run")
@@ -81,6 +82,19 @@ def main(argv: list[str] | None = None) -> int:
             metavar=("W", "S", "E", "N"),
             help="explicit zone overrides viewport",
         )
+    det = commands.add_parser(
+        "detect", help="score one Sentinel-1 GRD product over a WGS84 box; write GeoJSON"
+    )
+    det.add_argument("--scene", required=True, help="ESA product name or Planetary Computer id")
+    det.add_argument("--bbox", nargs=4, type=float, required=True, metavar=("W", "S", "E", "N"))
+    det.add_argument("--model", type=Path, help="frozen ranker JSON (default: chip, else v3)")
+    det.add_argument(
+        "--ais",
+        type=Path,
+        help="CSV/Parquet with mmsi, t (UTC epoch s) or time (ISO), lon, lat[, sog_kn, cog_deg]",
+    )
+    det.add_argument("--no-chips", action="store_true", help="omit radar patches")
+    det.add_argument("--output", type=Path, help="GeoJSON path (default under processed/)")
     raster = commands.add_parser("window", help="read pixels on a named product's native grid")
     for cmd in (raster, app):
         cmd.add_argument("--scene", required=True, help="complete ESA product name")
@@ -105,12 +119,13 @@ def main(argv: list[str] | None = None) -> int:
                     "candidate-grd",
                     "grd-alignment",
                     "reveal-north-sea",
+                    "chip-ranker",
                 )
                 and find_spec("sklearn") is None
             ):
                 raise ValueError("Install the ML extra with uv sync --extra ml")
             version = {"lagos": "v1", "classifiers": "v1"}.get(
-                a.stage, "v3" if "grd" in a.stage or "reveal" in a.stage else "v2"
+                a.stage, "v3" if any(k in a.stage for k in ("grd", "reveal", "chip")) else "v2"
             )
             dest = a.output or a.data / "processed/ml-pilot" / version / a.stage
             if dest.exists():
@@ -133,6 +148,22 @@ def main(argv: list[str] | None = None) -> int:
                     baseline = a.data / "processed/ml-pilot/v1/lagos"
                     make_review(a.data, baseline, work / "patches")
                     summary = {"sample": "24 unassociated candidates and 8 excluded vessel centres"}
+                elif a.stage == "chip-ranker":
+                    from .ml.chip_ranker import run as chip_ranker
+
+                    result = chip_ranker(a.data, work, bool(a.online))
+                    keys = ("recall_all", "additional_reviews_per_100km2")
+                    summary = {
+                        split: {
+                            m: {
+                                q: {k: result["summary"][split][m][q][k] for k in keys}
+                                for q in ("recall", "budget")
+                            }
+                            for m in ("v3", "chip", "cnn_alone")
+                        }
+                        for split in ("validation", "test", "evaluated")
+                    }
+                    summary["epoch"] = result["epoch"]
                 elif a.stage == "reveal-north-sea":
                     from .ml.reveal import run as reveal
 
@@ -157,6 +188,29 @@ def main(argv: list[str] | None = None) -> int:
                     summary = compare(a.data, work)
                 work.rename(dest)
             print(json.dumps({"output": str(dest), "summary": summary}, indent=2, allow_nan=False))
+            return 0
+        if a.command == "detect":
+            from .ml.inference import default_output, write
+            from .ml.inference import detect as detect_area
+
+            result = detect_area(
+                a.data,
+                a.scene,
+                tuple(a.bbox),
+                model=a.model,
+                ais=a.ais,
+                online=bool(a.online),
+                with_chips=not a.no_chips,
+            )
+            dest = write(result, a.output or default_output(a.data, a.scene, a.bbox))
+            meta = result["metadata"]
+            print(
+                json.dumps(
+                    {k: meta.get(k) for k in ("state", "scene", "aoi_coverage_fraction", "counts")}
+                    | {"output": str(dest), "gfw_reference": meta.get("gfw_reference")},
+                    indent=2,
+                )
+            )
             return 0
         policy = Policy.read(a.config or a.data / "loading.toml")
         if a.online is not None:
