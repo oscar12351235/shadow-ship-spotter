@@ -51,10 +51,13 @@ alert workloads are available for the next modelling round. [Run the revised det
 Models can now train on the radar product the application reads. Planetary Computer serves 45
 of the 50 reviewed xView3 acquisitions as the identical GRD products. Their native-grid labels,
 calibration and corrected geolocation (median 5.5 m) are checked in
-[GRD training data](docs/grd_candidates.md):
+[GRD training data](docs/grd_candidates.md). A ranker trained on 29 of those acquisitions
+needed 33 additional alerts per 100 km² for 95.4% recall on five untouched acquisitions,
+against 121 for the same recipe trained on Lagos alone.
 
 ```sh
-uv run --locked --extra ml python run.py --online pilot grd-alignment
+uv run --locked --extra ml python run.py --online pilot grd-alignment   # fetch inputs, run checks
+uv run --locked --extra ml python run.py pilot candidate-grd            # ranking comparison
 ```
 
 ## Where the project is now (2026-12-01)

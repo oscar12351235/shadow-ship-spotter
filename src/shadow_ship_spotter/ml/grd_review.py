@@ -983,6 +983,7 @@ def run(data: Path, out: Path, online: bool = False) -> dict:
         for s in split
     }
     write_json(out / "summary.json", summary)
+    ranking_figure(models, tests["test"], curve, out / "ranking.png")
     return summary
 
 
@@ -1043,3 +1044,127 @@ def alignment_figure(checks: dict, path: Path) -> None:
     b.legend(loc="lower right", fontsize=8)
     b.set_ylim(0, 1)
     fig.savefig(path, dpi=150)
+
+
+MODEL_STYLE = {  # fixed categorical order (validated palette slots 1-4), plus a line style
+    "contrast": ("Radar contrast only", "#2a78d6", (0, (1, 2))),
+    "v2_frozen_native": ("Frozen v2 (xView3 rasters)", "#eb6834", (0, (5, 2))),
+    "v2_recipe_grd": ("v2 recipe on GRD, Lagos only", "#1baf7a", (0, (8, 2, 1, 2))),
+    "v3_many_acquisitions": ("v3: 29 GRD acquisitions", "#eda100", "-"),
+}
+
+
+LABEL_AT = {
+    "contrast": (40.0, (18, -22), "left"),
+    "v2_frozen_native": (12.0, (14, -26), "left"),
+    "v2_recipe_grd": (2.0, (30, -6), "left"),
+    "v3_many_acquisitions": (3.0, (-70, 50), "left"),
+}
+
+
+def tradeoff(pool: Pool, field: str, points: int = 60) -> list[dict]:
+    """Recall against additional alerts as the cutoff loosens, for one ranking field."""
+    values = np.concatenate([s.candidates[field].to_numpy() for s in pool.scans])
+    cuts = np.unique(np.quantile(values, 1 - np.geomspace(2e-4, 1, points)))[::-1]
+    return [pool.metrics(float(t), field) for t in cuts]
+
+
+def ranking_figure(models: dict, tests: list[Scan], curve: dict, path: Path) -> None:
+    """Recall-workload curves on the untouched tests, and the validation learning curve."""
+    from matplotlib.figure import Figure
+
+    ink, muted = "#0b0b0b", "#52514e"
+    fig = Figure(figsize=(11, 4.4), layout="constrained", facecolor="#fcfcfb")
+    a, b = fig.subplots(1, 2, width_ratios=(1.35, 1))
+    for ax in (a, b):
+        ax.set_facecolor("#fcfcfb")
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+        for side in ("left", "bottom"):
+            ax.spines[side].set_color("#c9c8c2")
+        ax.tick_params(colors=muted, labelsize=8)
+        ax.grid(color="#e6e5e0", lw=0.6)
+        ax.set_axisbelow(True)
+    a.axhline(0.9, color=muted, lw=0.8, ls="--")
+    a.axvline(5, color=muted, lw=0.8, ls="--")
+    a.text(250, 0.875, "90% recall target", color=muted, fontsize=7.5)
+    a.text(5.3, 0.03, "5 alerts / 100 km² budget", color=muted, fontsize=7.5)
+    for name, spec in models.items():
+        label, color, style = MODEL_STYLE[name]
+        pool = Pool(with_scores(tests, spec["priority"], spec.get("offsets_db")))
+        field = spec["recall_field"]
+        pts = [m for m in tradeoff(pool, field) if m["additional_reviews_per_100km2"] > 0]
+        x = [m["additional_reviews_per_100km2"] for m in pts]
+        y = [m["recall_all"] for m in pts]
+        a.plot(x, y, color=color, lw=2, ls=style, label=label)
+        for queue, marker in (("recall", "o"), ("budget", "s")):
+            m = pool.metrics(spec[f"{queue}_cut"], spec[f"{queue}_field"])
+            a.plot(
+                m["additional_reviews_per_100km2"],
+                m["recall_all"],
+                marker=marker,
+                ms=8,
+                color=color,
+                mec="#fcfcfb",
+                mew=2,
+                ls="none",
+            )
+        # Direct label where this curve is apart from the others (x anchor, text offset).
+        at, (dx, dy), ha = LABEL_AT[name]
+        a.annotate(
+            label,
+            (at, float(np.interp(np.log(at), np.log(x), y))),
+            xytext=(dx, dy),
+            textcoords="offset points",
+            fontsize=7.5,
+            color=ink,
+            ha=ha,
+            va="center",
+            arrowprops=dict(arrowstyle="-", color=muted, lw=0.6),
+        )
+    a.set_xscale("log")
+    a.set_xlim(1, 2000)
+    a.set_ylim(0, 1.02)
+    a.set_xlabel("additional alerts per 100 km² of searched water", color=ink, fontsize=9)
+    a.set_ylabel("share of reviewed vessels credited", color=ink, fontsize=9)
+    a.set_title(
+        "Untouched test acquisitions: recall against review workload\n"
+        "(markers: frozen cutoffs; ● high-recall queue, ■ budget queue)",
+        color=ink,
+        fontsize=9.5,
+        loc="left",
+    )
+    a.legend(loc="lower right", fontsize=7.5, frameon=False)
+
+    draws = curve["draws"]
+    k = np.array([d["acquisitions"] for d in draws])
+    v = np.array([d["recall_queue_additional_per_100km2"] for d in draws])
+    sizes = np.unique(k)
+    b.scatter(k, v, s=36, color="#86b6ef", edgecolor="#fcfcfb", lw=1.5, zorder=3)
+    b.plot(sizes, [v[k == n].mean() for n in sizes], color="#2a78d6", lw=2, zorder=2)
+    base = curve["contrast_only"]["recall_queue_additional_per_100km2"]
+    b.axhline(base, color=muted, lw=0.8, ls="--")
+    b.text(1.05, base * 1.04, f"radar contrast only ({base:.0f})", color=muted, fontsize=7.5)
+    b.set_xscale("log", base=2)
+    b.set_xticks(sizes, [str(n) for n in sizes])
+    b.set_ylim(0, base * 1.15)
+    b.set_xlabel("training acquisitions (v2 recipe)", color=ink, fontsize=9)
+    b.set_ylabel("additional alerts per 100 km² at 90% recall", color=ink, fontsize=9)
+    b.set_title(
+        "Validation pool: workload for 90% recall\n(dots: random draws; line: mean)",
+        color=ink,
+        fontsize=9.5,
+        loc="left",
+    )
+    fig.savefig(path, dpi=150, facecolor=fig.get_facecolor())
+
+
+def figures(data: Path, out: Path) -> None:
+    """Rebuild ``ranking.png`` from a finished run's frozen models and the cached scans."""
+    pins = load_pins(data)
+    roles = acquisitions(pins)
+    cache = data / "processed/ml-pilot/v3/grd-scans"
+    tests = list(scans(data, pins, roles["test"], False, cache).values())
+    models = {name: json.loads((out / f"frozen-{name}.json").read_text()) for name in MODEL_STYLE}
+    curve = json.loads((out / "learning_curve.json").read_text())
+    ranking_figure(models, tests, curve, out / "ranking.png")

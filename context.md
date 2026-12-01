@@ -81,6 +81,16 @@ terrain and the EGM96 geoid, place 4,268 reviewed vessels a median 5.5 m from th
 positions, against 24.7 m uncorrected. Calibrated σ⁰ differs from xView3's rasters by +0.9 to
 +3.1 dB over water. [Checks, numbers and reproduction](docs/grd_candidates.md)
 
+**Ranking with many acquisitions, 1 December 2026.** On five untouched test acquisitions
+(414 reviewed vessels), a ranker trained on 29 GRD acquisitions credited 95.4% of vessels with
+33 additional alerts per 100 km². The same recipe trained on Lagos alone needed 121 for 98.3%,
+and frozen v2 needed 181 for 97.3%. At five alerts per 100 km² the gain was smaller and not
+consistent across test sets (77.1% against 69.1% here, but 42.3% against 50.6% on the three
+previously evaluated acquisitions). Workload stopped improving after about 16 training
+acquisitions. No queue reached 90% recall within five additional alerts per 100 km². The
+xView3-trained v2 ranker did not transfer to raw GRD. [Results and
+caveats](docs/grd_candidates.md#step-3-does-ranking-improve-with-many-more-acquisitions)
+
 The historical Hainan study returned two 80 × 80 raw-DN windows and 231 WGS84 parent
 control points. Both windows replayed offline with their original retrieval receipts.
 The viewport contained six GFW predictions and zero selected LSEG reports in the acquisition
@@ -219,7 +229,7 @@ detection.
 | CFAR baseline | ✅ full Lagos scene, candidates and reviewed-label scoring |
 | Revised candidate stage | ✅ full-scene and fresh-window tests; recall and review workload measured |
 | Training data on Planetary Computer GRD | ✅ 45 pinned acquisition windows; label, geolocation and calibration checks |
-| Ranker trained on many acquisitions | 🔄 experiment implemented (`run.py pilot candidate-grd`); results being documented |
+| Ranker trained on many acquisitions | ✅ 29 training acquisitions; high-recall workload 3.6× lower on untouched tests; both goals still unmet |
 | Model training (descriptors vs CNN) | ✅ fixed three-scene pilot, frozen North Sea evaluation |
 | Matching code | 📋 not started; rules drafted |
 | Backend and frontend application | 📋 not started |
@@ -252,6 +262,14 @@ detection.
    - A GFW API token has not been requested yet.
 5. **SCS AIS coverage before ~2022 was poor.** High "unmatched" rates there are partly a coverage
    effect, not hidden vessels.
+6. **More reviewed acquisitions help the high-recall queue, then plateau.** On untouched tests
+   the 29-acquisition ranker needed 33 additional alerts per 100 km² for 95.4% recall, against
+   121 when trained on Lagos alone. On validation the gain stopped after about 16 acquisitions,
+   and recall at five alerts per 100 km² barely moved. The next lever is the features and
+   model, not more of the same labels.
+7. **Models must be trained on the product they run on.** The xView3-trained v2 ranker,
+   applied to raw GRD after brightness offsets, ranked worse than radar contrast alone at five
+   alerts per 100 km².
 
 **Git history.** The data foundation was merged in PR #1 at `3365809`. Commit
 `ce6a8fb` on `main` includes the data loader, CLI, source policy and pilot training manifest.
@@ -752,7 +770,7 @@ shadow-ship-spotter/
 | `test_study_inputs.py` | Scene, position, registry and prediction inputs, empty/partial response semantics, split and CLI integration |
 | `test_data_helpers.py` (6) | IoU, box matching, VOC parsing, checksum verification, xView3 link-list parsing |
 | `test_lseg_helpers.py` | Environment parsing, error classes, response parsing, timestamps, bounded interpolation, geometry and filters |
-| `test_grd_review.py` | GRD calibration and noise, geolocation corrections, row flip, WorldCover sampling, window choice, exact pooled evaluation |
+| `test_grd_review.py` | GRD calibration and noise, geolocation corrections, row flip, WorldCover sampling, window choice, exact pooled evaluation, cutoff freezing, trade-off curves |
 
 **Notebook.** `notebooks/01_data_inspection.ipynb` reads the inventories (it works without raw
 data) and, when raw data is present, shows:
@@ -853,6 +871,9 @@ uv run --locked --extra ml python run.py pilot candidate-grd            # step 3
 | σ⁰ calibration without thermal-noise subtraction | Most consistent offset from xView3; no non-positive power in calm water | Noise subtraction (matches only bright VV water) |
 | Geolocate with control points corrected for terrain and EGM96 geoid, using a fixed IW incidence model | Median 24.7 → 5.5 m; one label above 500 m instead of 22 | Plain interpolation; downloading annotation for exact incidence angles |
 | Treat WorldCover-unclassified pixels as ocean | Beyond its coastal buffer (≥ 33 km from land in Lagos) water is unclassified and sea-like | Excluding offshore water; the xView3 ocean mask (not available for GRD) |
+| Compare four frozen rankers on GRD: contrast only, frozen v2, the v2 recipe on Lagos alone, and v3 on 29 acquisitions | Separates the effect of the product from the effect of data volume | Only v3 against frozen v2 (confounds the two) |
+| v3 keeps v2's 14 features and weighting; model size chosen on validation from four settings | Isolates data volume; the selected 400 trees of depth 5 cut validation workload from 64 to 53 | New features in the same run |
+| Report recall at exactly 5 alerts per 100 km² as a hindsight column | Shows ranking quality apart from cutoff transfer; never presented as a deployable queue | Frozen cutoffs only |
 
 ## 9. Checks performed
 
@@ -896,9 +917,17 @@ the South China Sea still needs separate, locally reviewed data.
   in both bands, with and without noise subtraction.
 - ✅ Incidence model within about 1° of five products' annotated angles.
 
+**GRD ranking comparison, 2026-12-01** ([details](docs/grd_candidates.md#step-3-does-ranking-improve-with-many-more-acquisitions)):
+- ✅ All four rankers' features, trees and cutoffs written to `frozen-*.json` before test scoring;
+  test acquisitions scored once in the full run.
+- ✅ The pooled evaluator matches the single-scene `evaluate` exactly (unit test on random scenes).
+- ✅ Learning curve on validation: 16 fits over 1–29 training acquisitions, three draws per size.
+- ✅ Per-acquisition results and test/training geographic overlap recorded in `summary.json`.
+
 **Code quality:**
 - ✅ All 79 offline tests passed at the ML readiness check.
 - ✅ 105 tests, ruff, black and mypy passed after the GRD checks (2026-12-01).
+- ✅ 107 tests, ruff, black, mypy and the lockfile check passed after the ranking comparison.
 - ✅ `ruff`, `black` and `mypy` clean.
 - ✅ The notebook executes.
 
@@ -965,6 +994,14 @@ the South China Sea still needs separate, locally reviewed data.
 - Geolocation ignores tides and sea-surface topography, and the incidence model is good to about
   1°. Residual median 5.5 m on the 45 windows.
 - GRD windows were placed at the densest reviewed vessels, which over-represents busy coasts.
+  Absolute workloads there are not comparable with full-scene numbers.
+- No ranker meets 90% recall within five additional alerts per 100 km². Whether better features
+  or a chip model on each peak can close the gap is untested.
+- The five untouched GRD test acquisitions are now used. Four overlap training areas from other
+  dates. A fresh, ideally region-disjoint test set needs new reviewed acquisitions (e.g. the
+  xView3 public partition, which requires a login).
+- Most additional alerts are unresolved (4,867 of 5,215 for v3's high-recall queue); some may be
+  unlabelled vessels.
 - GFW tile band order and scaling, and GFW's matching algorithm details.
 
 **xView3:**
@@ -982,10 +1019,11 @@ the South China Sea still needs separate, locally reviewed data.
 
 ## 12. Next steps
 
-The coastal search and the first candidate-centred ranking experiments are complete. Have
-independent reviewers adjudicate stratified high- and low-priority peaks, with extra examples
-from Adriatic harbours. Improve the ranker on development acquisitions and reserve new dates
-for the next evaluation. The North Sea scene has historical Danish
+The coastal search, GRD training data and a 29-acquisition ranker are complete. More of the same
+labels no longer reduces workload, so the next modelling round should change the features or
+model, for example a small CNN on chips around each retained peak. It should be compared with v3
+on the same validation pool. A small blind review of top-ranked unresolved alerts would estimate
+how many are unlabelled vessels. The next evaluation needs new reviewed acquisitions. The North Sea scene has historical Danish
 positions for a later matching test. Hainan can support a blind
 image review now and a comparison with published GFW predictions after radar calibration and
 model inference. Area-wide historical AIS coverage there remains unknown.
@@ -997,9 +1035,12 @@ model inference. Area-wide historical AIS coverage there remains unknown.
 2. **Extend evaluation coverage.** Acquire additional reviewed xView3 scenes and SCS labels
    under the relevant terms. Publish a new manifest for any changed split. Using SSDD for
    internal training would first require manual resolution of overlapping or duplicate crops.
-3. **Candidate evaluation.** Verify false-alert density through independent review. The peak
-   ranker has an end-to-end evaluation on two date-disjoint RTC windows. The original logistic
-   regression and CNN results still apply only to annotated centres.
+3. **Candidate evaluation.**
+   - Improve ranking beyond v3's plateau (features or a chip model on retained peaks), selected on
+     the GRD validation pool.
+   - Review roughly 100 top-ranked unresolved alerts blind, to estimate the unlabelled-vessel rate.
+   - Obtain fresh reviewed acquisitions for the next untouched test; the current five are used.
+   - The original logistic regression and CNN results still apply only to annotated centres.
 4. **Map and reveal:**
    - Connect the date/area selector to the verified discovery and study interfaces.
    - Choose demo scene(s) from `gfw_sar_scs_scenes.csv`, preferring later dates with better AIS.
@@ -1223,7 +1264,13 @@ Statements marked ❓ come from general background knowledge, not something we v
 20. **Water mask.** Sampled WorldCover in radar geometry and treated its unclassified offshore
     pixels as ocean.
 21. **Code and docs.** Added `ml/grd.py`, `ml/grd_review.py`, `run.py pilot grd-alignment`, 11 tests
-    and `docs/grd_candidates.md`.
+    and `docs/grd_candidates.md`. Committed as `7090e31`.
+22. **Ranking comparison.** Scanned all 45 windows with the revised coastal search. Fitted the
+    learning curve, chose v3's model size and both cutoffs on the validation pool, froze four
+    rankers and scored the untouched and previously evaluated tests once.
+23. **Results.** High-recall workload fell from 121 to 33 additional alerts per 100 km² on untouched
+    tests, with a plateau after about 16 training acquisitions. No ranker met both goals. Added
+    `run.py pilot candidate-grd`, the ranking figure and the step 3 write-up.
 
 **Deliberately not done yet** (as of 2026-11-23):
 - No model training, feature engineering or data split.
@@ -1313,3 +1360,11 @@ Statements marked ❓ come from general background knowledge, not something we v
   and the EGM96 geoid (median 5.5 m on 4,268 vessels), and WorldCover sampling in radar
   geometry. `run.py pilot grd-alignment` reproduces the checks offline. 105 tests passed.
   [GRD checks](docs/grd_candidates.md)
+- 2026-12-01. Ran the GRD ranking comparison (`run.py pilot candidate-grd`, about 11 minutes).
+  Four frozen rankers on five untouched test acquisitions (414 reviewed vessels):
+  - High-recall queues: contrast only 92.0% at 97 additional alerts per 100 km²; frozen v2 97.3%
+    at 181; the v2 recipe on Lagos alone 98.3% at 121; v3 (29 acquisitions) 95.4% at 33.
+  - Hindsight recall at five alerts per 100 km²: 39.1%, 35.5%, 69.1% and 77.1%.
+  - On validation, workload for 90% recall fell from 128 (one acquisition) to 63 (16), then
+    plateaued.
+  - Both goals remain unmet. [GRD ranking](docs/grd_candidates.md#step-3-does-ranking-improve-with-many-more-acquisitions)

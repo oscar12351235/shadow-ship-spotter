@@ -238,3 +238,27 @@ def test_pool_matches_single_scene_evaluation_exactly():
         points["budget"]["additional_reviews_per_100km2"] <= 5.0
         or points["budget"]["candidates"] <= 1
     )
+
+
+def test_freeze_takes_each_queue_from_its_best_field():
+    def trial(field, recall, extra, budget_found):
+        return dict(
+            field=field,
+            recall=dict(recall_all=recall, additional_reviews_per_100km2=extra, threshold=1.0),
+            budget=dict(found=budget_found, additional_reviews_per_100km2=4.0, threshold=2.0),
+        )
+
+    frozen = gr.freeze([trial("score", 0.90, 80.0, 30), trial("review_score", 0.90, 40.0, 25)])
+    assert frozen["recall_field"] == "review_score" and frozen["budget_field"] == "score"
+    # A field that misses the recall target loses to one that meets it, whatever its workload.
+    frozen = gr.freeze([trial("score", 0.92, 90.0, 1), trial("review_score", 0.85, 10.0, 1)])
+    assert frozen["recall_field"] == "score"
+
+
+def test_tradeoff_is_monotone_as_the_cutoff_loosens():
+    pool = gr.Pool([synthetic_scan(3)])
+    curve = gr.tradeoff(pool, "score", points=20)
+    recall = [m["recall_all"] for m in curve]
+    workload = [m["additional_reviews_per_100km2"] for m in curve]
+    assert recall == sorted(recall) and workload == sorted(workload)
+    assert curve[-1]["candidates"] == len(pool.scans[0].candidates)
