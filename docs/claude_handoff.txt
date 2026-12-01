@@ -1,0 +1,133 @@
+Shadow Ship Spotter — handoff for Claude, 1 December 2026
+
+Please continue our university ML project from the existing repository. The next
+milestone is to improve how we rank radar candidates for human review. Start by
+reading context.md and docs/candidate_stage.md and inspecting the saved review
+queues. Keep context.md updated with decisions, commands, results and blockers.
+If you are in a chat without repository access, ask me for those two documents.
+
+What we want to build
+
+A user chooses a UTC date and geographic zone or map viewport. The map opens on
+the available AIS vessel position reports. “Reveal hidden vessels” adds radar
+detections from the satellite overpass. Clicking a detection should show its
+image patch, acquisition time, score, position, matching evidence and sources.
+Our area of interest is the South China Sea, initially Hainan. The ML pilots
+described below used West African and European imagery.
+
+AIS is a comparison layer. The detector must work without it. When reception
+or entitlement is unknown, show “insufficient AIS information.” An unmatched
+detection cannot establish nationality, illegal activity or deliberate AIS
+disablement. No end-to-end Hainan detector, AIS matcher or map UI has been
+validated yet.
+
+What already works
+
+The Python data layer reads pinned local inputs, preserves provenance, serves
+radar windows by acquisition and geography, and supports offline replay. See
+docs/data_layer.md for the source inventory and substitution rules. The
+training loader reads xView3 reviewed scenes, GFW training tiles and SSDD.
+SSDD has cross-split duplicate crops and unknown parent scenes, so it remains
+a separate benchmark. GFW published detections are useful comparison predictions.
+
+The first chip experiment compared image features plus logistic regression with
+a small CNN. Both trained on Lagos, used the Adriatic to choose settings and
+were frozen before North Sea evaluation. Given known object centres, the feature
+model found 232/325 vessels and called 638/751 non-vessels vessels. The CNN
+found 22/325 vessels and called 2/751 non-vessels vessels. Neither model now
+discards radar candidates. The 638 figure applies to reviewed chips; map
+workload is measured separately below. See docs/ml_pilot.md.
+
+Why we changed the candidate stage
+
+The original Lagos detector excluded 217 of 494 reviewed vessels before
+scoring. Its coarse 500 m ocean mask missed harbours and waterways. It found
+232/277 vessels inside the scored area, equivalent to 232/494 across the
+scene. Of 987 candidates, 155 matched reviewed non-vessels and 600 had no
+reviewed association. A visual audit of 24 of those 600 showed nine compact
+returns, eleven in repeating patterns and four ambiguous cases. These were
+provisional observations and contributed no new training labels.
+
+The revised stage uses 10 m WorldCover water, a coastal margin and radar
+contrast in both VV and VH. It keeps all peaks above a permissive floor.
+Gradient-boosted trees rank them using candidate-centred image features.
+Reviewed non-vessel examples and unreviewed background retain distinct
+provenance. Cutoffs selected on validation define two queues, one favouring
+recall and one favouring review capacity. On Lagos, near-shore recovery rose
+from 25/201 to 192/201 vessels within 2 km of shore.
+
+Measured results
+
+The provisional goal is at least 90% recall across all reviewed vessels and
+at most five additional alerts per 100 km² of valid search area. An additional
+alert is a queue item without a credited reviewed vessel. Some such items may
+be real vessels. Confirmed non-vessel matches are reported separately.
+
+Acquisition and role                     Vessels credited    Additional alerts/100 km²
+Original Lagos full scene                   232/494 (47.0%)           2.46
+Revised Lagos full scene, training          482/494 (97.6%)          34.62
+Revised Adriatic full scene, validation     369/410 (90.0%)          44.57
+Revised North Sea full scene, test          317/325 (97.5%)          48.26
+Lagos, 30 Jun 2020, new RTC test window     130/153 (85.0%)          30.94
+Adriatic, 18 Jun 2020, new RTC test window    13/26 (50.0%)           8.97
+
+The last two rows used a separate model trained on terrain-corrected Sentinel-1
+radar (RTC). The native xView3 and RTC products differ in brightness and pixel
+alignment. Each fresh test used a different acquisition from training and
+validation, in a region also seen during development. All 179 reviewed vessels
+had a retained peak within 200 m in the broad pool. The high-recall queues
+credited 143, leaving 36 misses after ranking. At that radius, dense fields of
+peaks can produce chance associations. Neither fresh test met both goals.
+
+What to do next, in order
+
+1. Prepare a blind review packet from DEVELOPMENT acquisitions. Sample peaks
+   on both sides of the ranking cutoff, including Adriatic harbour returns and
+   high-ranked clutter. Retain the sampling fractions, scene, band, coordinates
+   and original scores in a separate key. Have teammates record vessel,
+   non-vessel or uncertain with evidence. Preserve disagreements. The existing
+   Lagos audit is an example of the format.
+2. Use adjudicated examples and more reviewed training acquisitions to improve
+   the ranker. Compare with the frozen v2 baseline on the same development
+   inputs. Report all-vessel recall, near-shore recall, reviewer workload,
+   confirmed false alerts and unresolved candidates separately. Keep every
+   permissive peak accessible to reviewers.
+3. Freeze the model and both cutoffs on validation. Test on untouched
+   acquisition groups, with near-shore cases. The North Sea and the June RTC
+   outcomes above are already known. Include the 50 m localisation counts
+   alongside the 200 m matching rule. Report whether both operating goals hold.
+4. For the application, validate Hainan radar calibration and geolocation and
+   obtain independently reviewed regional examples. Prototype time-bounded AIS
+   matching first on the historical North Sea case, where 195 Danish coastal
+   reports from 59 MMSIs overlap valid radar pixels during the acquisition.
+   The selected LSEG Hainan export had zero reports in the ±30 minute window;
+   reception there is unknown. HiFleet declined our sample request. Six GFW
+   predictions and a blind Hainan review packet are available for comparison.
+   Once the evidence supports it, connect date/area selection, AIS display,
+   candidate reveal and patch inspection to the map.
+
+Where to resume in the repository
+
+  docs/candidate_stage.md                      Methods, workload and reproduction
+  docs/archived_ais_and_radar_review.md         Source access and regional evidence
+  src/shadow_ship_spotter/ml/candidates.py     Coastal search, evaluation and queues
+  src/shadow_ship_spotter/ml/candidate_priority.py   Ranking and training examples
+  data/processed/ml-pilot/v2/candidates/       Native full-scene outputs
+  data/processed/ml-pilot/v2/candidate-rtc/    Separate RTC experiments
+
+Each experiment has frozen.json and summary.json. Each scene has
+candidates.parquet (all retained peaks), review_queue.csv and reviewed_labels.csv.
+The before/after image shows the same Lagos radar window under the two methods:
+  data/processed/ml-pilot/v2/candidate-review/patches/lagos-before-after.png
+The original full-scene overlay is at:
+  data/processed/ml-pilot/v1/lagos/overlay.png
+
+From the repo root, use “uv run --locked --extra ml python run.py pilot --help”
+to see the commands. Set up with ./install.sh or .\install.bat on Windows;
+the ML commands use the ml extra. Existing results can be inspected directly.
+For a repeat run, pass --output with a new directory. The last recorded checks
+passed all 94 tests, and offline replays reproduced candidate lists, rankings
+and metrics. Raw data and generated radar images stay local in ignored
+directories. A fresh clone may also lack uncommitted code and docs; inspect
+git status before starting. Keep credentials, personal signed links and
+licensed raw exports out of chat and source control.

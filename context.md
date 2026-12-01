@@ -16,13 +16,17 @@
 > **Usefulness verdicts for data sources:** **Essential** (the project depends on it) ·
 > **Useful** · **Limited** (narrow use, or major caveats) · **Not useful now**.
 
-_Updated 2026-11-24. Sections 14–15 preserve the history of the original acquisition work._
+_Updated 2026-12-01. Sections 14–15 preserve the history of the original acquisition work._
 
 The data layer now serves two working entry points. Training reads pinned local samples for
 both model families. Scene review selects a real acquisition by UTC date and WGS84 area,
 then returns a georeferenced preview, position-query coverage and a published comparison.
 The source inventory, enforced compatibility matrix, GSRAI comparison, configuration and
 reproduction commands are in the [data-layer guide](docs/data_layer.md).
+The [Markdown walkthrough](docs/data_loader_walkthrough.md) and [plain-text edition](docs/data_loader_walkthrough.txt)
+cover setup, the purpose of each loader module and the next modelling milestone. The
+[flowcharts](docs/data_loader_flowchart.pdf) trace the calls between and within loaders.
+The [team presentation](docs/data_loader_presentation.pptx) introduces both workflows with a real training tile and the Hainan review.
 
 The pinned training reader has opened all three families. Lagos, the Adriatic and the North
 Sea are separate xView3 train, validation and test scenes. They contain 722, 506 and 1,079
@@ -31,12 +35,55 @@ respectively. The other 27 have AIS-only provenance and can be requested separat
 GFW has 8,820 / 1,533 / 1,612 tiles under the shared datatake grouping rule. All 1,160
 SSDD crops with unknown parent scenes form a separate benchmark.
 
+The Lagos radar detector produced 987 candidates across 30,635.55 km². It found 232 of 277
+reviewed vessels in its scored area and excluded 217 more reviewed vessels. Two classifiers
+trained on Lagos and selected on the Adriatic reached 43.2% (image features) and 53.3% (CNN)
+balanced accuracy on North Sea chips. [ML pilot, measured results and run instructions](docs/ml_pilot.md)
+
+**Candidate-stage revision, 1 December 2026.** The original Lagos detector credited 232 of
+494 reviewed vessels (47.0% across the scene). The 500 m ocean mask and its reference-water
+rule excluded 217 vessel centres before detection. At 149 of the 215 centres that the coarse
+mask classified as land, the 10 m 2020 WorldCover map shows permanent water. We also inspected
+24 of the 600 unassociated peaks. Nine had compact returns, eleven lay in repeating patterns,
+and four were ambiguous. Those provisional visual notes contributed no training labels.
+
+We replaced the coarse-only search with a fine water map and a coastal margin, included
+spatially extended radar returns, and trained a separate model to rank candidate-centred
+examples. The model learns from reviewed vessel and non-vessel associations and a separately
+identified sample of unreviewed background. The files retain every peak above the permissive
+floor. On validation we selected a high-recall queue and a second queue for an assumed review
+budget of five additional alerts per 100 km². Neither chip classifier vetoes a peak.
+
+| Candidate-stage result | Vessels credited / all reviewed | Additional alerts per 100 km² |
+|---|---:|---:|
+| Original Lagos full scene | 232 / 494 (47.0%) | 2.46 |
+| Revised Lagos full scene, development | 482 / 494 (97.6%) | 34.62 |
+| Revised Adriatic full scene, validation | 369 / 410 (90.0%) | 44.57 |
+| Revised North Sea full scene, previously used for chip testing | 317 / 325 (97.5%) | 48.26 |
+| Fresh Lagos acquisition, 30 June 2020, RTC window | 130 / 153 (85.0%) | 30.94 |
+| Fresh Adriatic acquisition, 18 June 2020, RTC window | 13 / 26 (50.0%) | 8.97 |
+
+The revised mask admitted 211 of the 217 formerly excluded Lagos vessels and the high-recall
+queue credited 208 of them. Within 2 km of shore, credited vessels rose from 25 to 192 of 201. One previously credited vessel was lost. All 179 reviewed vessels
+on the two fresh windows had a retained peak within 200 m in the broad pool. Ranking accounted
+for all 36 misses in their high-recall queues. A nearby peak in a dense pool can match by chance.
+The provisional review budget and 90% recall were not jointly achieved on either fresh window.
+The team can now review actual candidates and collect training examples. Automatic map
+classification needs better ranking and another untouched evaluation. [Candidate methods,
+before/after results, source access and reproduction](docs/candidate_stage.md)
+
 The historical Hainan study returned two 80 × 80 raw-DN windows and 231 WGS84 parent
 control points. Both windows replayed offline with their original retrieval receipts.
 The viewport contained six GFW predictions and zero selected LSEG reports in the acquisition
 interval expanded by 30 minutes on each side. The North Sea test returned eight selected
 report variants. Population coverage remains unknown in both areas. The project has no
 evaluated SCS detector or matching result.
+
+The 25 November field check obtained Danish coastal AIS for the North Sea scene. The overpass itself
+had 195 reports from 59 distinct MMSIs at locations with valid VV and VH pixels. HiFleet’s public
+demo covers a different day and place from Hainan. The team reports that HiFleet declined the
+March 2019 data request. A blind review of the Hainan imagery is ready
+for a teammate. [Measurements, source access and review packet](docs/archived_ais_and_radar_review.md)
 
 Public checks confirmed both Figshare release MD5s, the PC measurement parent and one exact
 CDSE SAFE catalogue record. The local GFW analysis ZIP and six original xView3 files passed
@@ -160,8 +207,9 @@ detection.
 | Investigation of LSEG Workspace/Eikon as an AIS source | ✅ done (2026-11-23) |
 | Fixed split manifests and on-demand training chips | ✅ three local data families |
 | Historical scene discovery, bounded inputs and offline replay | ✅ Python API, CLI and preview script |
-| CFAR baseline | 📋 next |
-| Model training (descriptors vs CNN) | 📋 not started |
+| CFAR baseline | ✅ full Lagos scene, candidates and reviewed-label scoring |
+| Revised candidate stage | ✅ full-scene and fresh-window tests; recall and review workload measured |
+| Model training (descriptors vs CNN) | ✅ fixed three-scene pilot, frozen North Sea evaluation |
 | Matching code | 📋 not started; rules drafted |
 | Backend and frontend application | 📋 not started |
 
@@ -171,8 +219,8 @@ detection.
 - A proven, account-free way to fetch real SCS satellite images (Microsoft Planetary Computer).
 - A comparison layer for the SCS: GFW's AIS-matched satellite detections, 2017–2021.
 - Selected historical LSEG reports and dated Search exports, available offline in this checkout.
-- A product-specific resolver and preview interface in `run.py`. The trained detector, matching
-  algorithm, HTTP backend and map UI remain future work.
+- A product-specific resolver, preview interface, ML experiments and ranked review queues in `run.py`.
+  The application still needs regional inference, matching, an HTTP backend and a map UI.
 
 **Most important findings so far:**
 1. **xView3 supplies projected, calibrated training imagery** from Europe and West Africa.
@@ -188,8 +236,8 @@ detection.
 5. **SCS AIS coverage before ~2022 was poor.** High "unmatched" rates there are partly a coverage
    effect, not hidden vessels.
 
-**Git state at this assessment.** The checkout started on `main` at `3365809`. The previous
-foundation was merged in PR #1. The data-layer implementation is in the working tree.
+**Git history.** The data foundation was merged in PR #1 at `3365809`. Commit
+`ce6a8fb` on `main` includes the data loader, CLI, source policy and pilot training manifest.
 - **Commit rule:** no AI co-author or attribution lines, and commit only for significant changes.
 
 ---
@@ -213,7 +261,7 @@ Everything downloaded lives under `data/raw/` (≈ 16 GB) and `data/processed/` 
 | **LSEG Workspace (Eikon)** | Selected-vessel historical reports and latest-location snapshots | B and C2 within the sampled identifiers and times | **Limited** | ✅ prior licensed exports loaded offline |
 | **LSEG Vessel Tracking API** | Separate LSEG product: last 24 h of positions | B (live) | **Not useful now** | 📍 no key |
 | **GFW API** | GFW's online API: AIS-derived products, SAR detections, vessel identity | B and C2 for the SCS | **Probably useful** ❓ | 📍 token not requested |
-| **DMA raw AIS** | Raw AIS messages from Danish waters | C2 for validating matching | **Useful** (validation) | 📍 not downloaded |
+| **DMA raw AIS** | Received AIS reports from Danish waters | C2 for validating matching | **Useful** (validation) | ✅ North Sea day and overpass extract verified |
 | **NOAA MarineCadastre AIS** | Raw AIS messages from US waters | — | **Not useful now** | 📍 |
 | **SARFish** | Public copy of the xView3 images in original ESA format | A (more scenes) | **Limited** | 📍 |
 | **LS-SSDD** | Large-scene version of SSDD | A | **Not useful now** | ❓ not investigated |
@@ -564,8 +612,9 @@ team must register; the token must never be committed.
 **What we can use it for.** Validating *our matching procedure* with genuine raw AIS against the
 labelled North Sea xView3 scene `fc2f57371370c521v` (2020-09-28).
 
-**Is it useful?** **Useful** for method validation only. It covers Danish waters, not the SCS, and
-the 2020 file is heavy. Not downloaded.
+The September 2020 daily member was recovered by byte range and verified. The local North Sea
+extract supplies real positions for testing a matching method. Hainan reception remains a separate question.
+[Archive verification and clock check](docs/archived_ais_and_radar_review.md)
 
 ### 5.11 NOAA MarineCadastre AIS — **Not useful now**
 
@@ -766,8 +815,20 @@ Actual results are in `docs/validation_results.md` and `docs/lseg_shipping_acces
 - ✅ **LSEG:** probe run 3 times against the live session. The final run made 62 requests with no
   unexpected errors, and all 377 historical timestamps fell inside the requested days.
 
+**ML readiness check, 2026-11-24.** All 715 reviewed Lagos training windows had finite,
+unmasked values throughout both 80 × 80 radar bands. Their central annotations comprise
+494 vessels, 220 non-vessels and one unknown. Eight of the 220 non-vessel-centred windows
+also contain the centre of a different, reviewed vessel annotation. The central-object
+label therefore cannot safely be reused as an empty-water label. Only five of the 494
+reviewed training vessels are positively labelled as fishing.
+
+The Adriatic validation split has 410 vessels and 79 non-vessels. The North Sea test split
+has 325 and 751 respectively. Each xView3 split has one acquisition, with no acquisition
+group shared across splits. This supports a pilot comparison. Regional performance in
+the South China Sea still needs separate, locally reviewed data.
+
 **Code quality:**
-- ✅ `pytest` 19/19.
+- ✅ All 79 offline tests passed at the ML readiness check.
 - ✅ `ruff`, `black` and `mypy` clean.
 - ✅ The notebook executes.
 
@@ -829,6 +890,14 @@ Actual results are in `docs/validation_results.md` and `docs/lseg_shipping_acces
 
 ## 12. Next steps
 
+The coastal search and the first candidate-centred ranking experiments are complete. Have
+independent reviewers adjudicate stratified high- and low-priority peaks, with extra examples
+from Adriatic harbours. Improve the ranker on development acquisitions and reserve new dates
+for the next evaluation. The North Sea scene has historical Danish
+positions for a later matching test. Hainan can support a blind
+image review now and a comparison with published GFW predictions after radar calibration and
+model inference. Area-wide historical AIS coverage there remains unknown.
+
 1. **Inspection:**
    - Review more xView3 chips per class and confidence.
    - Decide how to handle SSDD's false-colour images.
@@ -836,9 +905,9 @@ Actual results are in `docs/validation_results.md` and `docs/lseg_shipping_acces
 2. **Extend evaluation coverage.** Acquire additional reviewed xView3 scenes and SCS labels
    under the relevant terms. Publish a new manifest for any changed split. Using SSDD for
    internal training would first require manual resolution of overlapping or duplicate crops.
-3. **Pipeline foundations:**
-   - Extract chips from xView3: positives from labels, negatives from sea areas away from labels.
-   - CFAR baseline on the dB rasters, with land masking from bathymetry/`owiMask`.
+3. **Candidate evaluation.** Verify false-alert density through independent review. The peak
+   ranker has an end-to-end evaluation on two date-disjoint RTC windows. The original logistic
+   regression and CNN results still apply only to annotated centres.
 4. **Map and reveal:**
    - Connect the date/area selector to the verified discovery and study interfaces.
    - Choose demo scene(s) from `gfw_sar_scs_scenes.csv`, preferring later dates with better AIS.
@@ -1093,3 +1162,31 @@ Statements marked ❓ come from general background knowledge, not something we v
   The six inspection notebook code cells ran with local imagery and again using inventories
   only. The SSDD archive passed its recorded SHA-256. Live metadata rechecks confirmed
   Figshare, PC and the CDSE catalogue. The Workspace desktop proxy was unavailable.
+- 2026-11-24. Added the Markdown loader walkthrough, a five-page flowchart PDF and a ten-slide
+  PowerPoint with speaker notes. The team examples use a public GFW training tile, the Hainan
+  footprint and the offline study counts. Verified all 26 local walkthrough links, all 16 module
+  entries and the notes on every slide. Rendered the diagrams and presentation, replayed the
+  Hainan review and North Sea inventory query, and reran all 79 offline tests successfully.
+- 2026-11-25. Inspected HiFleet’s downloadable sample, preserved its receipt and verified its date
+  and bounds. Obtained the Danish 28 September 2020 archive member, checked its CRC32 and content
+  digest and filtered positions against both North Sea radar masks. Published a Hainan blind review
+  packet and keyed pixel windows for six GFW prediction sites and six comparison sites. Regional
+  AIS access, independent review judgements and SSS predictions are pending for Hainan.
+- 2026-11-25. Sent HiFleet the request for a free Hainan AIS extract and clarification of reception,
+  retention and display rights. [Request text](docs/archived_ais_and_radar_review.md#free-academic-sample-request)
+- 2026-12-01. The team reported that HiFleet declined. Added the offline `run.py pilot` commands,
+  pinned raster verification in `data/training.py`, the detector and classifier modules under
+  `src/shadow_ship_spotter/ml/`, optional CPU training dependencies and `tests/test_ml_pilot.py`.
+  Two local runs reproduced the candidate CSV, per-chip predictions and classifier metrics.
+  All 85 tests passed with the ML extra. The candidate overlay, per-label exclusions, model
+  weights and row-level predictions live in the ignored `data/processed/ml-pilot/v1/` directory.
+  [Pilot methods, aggregate results and limitations](docs/ml_pilot.md)
+- 2026-12-01. Reworked the coastal candidate stage in `ml/candidates.py`, added a candidate-centred
+  review ranker in `ml/candidate_priority.py`, sampled original Lagos peaks in
+  `ml/candidate_review.py`, and evaluated five additional dated windows in `ml/rtc_review.py`.
+  Verified a sixth RTC window against the same-overpass native product. Added two pinned input
+  manifests, the visual audit, source registry entries and candidate-stage tests. The expired
+  xView3 list returned HTTP 403; public WorldCover and RTC acquisition succeeded. Offline replays
+  reproduced the complete peak lists, both queue selections, learned scores and all metrics.
+  All 94 tests, Ruff, Black's Python checks, mypy and the lockfile check passed.
+  [Measured progress and remaining ranking errors](docs/candidate_stage.md)

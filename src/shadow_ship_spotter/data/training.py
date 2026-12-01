@@ -298,14 +298,17 @@ class TrainingSet:
     def examples(self, split: Partition | None = None) -> Iterator[Example]:
         return (e for e in self._examples.values() if split is None or e.split == split)
 
+    def verify_xview_bands(self, alias: str) -> None:
+        """Check the manifest pins before opening full-scene or chip windows."""
+        for pol in ("VV", "VH"):
+            self._pin(f"raw/xview3/scenes/{alias}/{alias}/{pol}_dB.tif")
+
     def read(self, id_: str) -> Sample:
         e = self._examples[id_]
         r = self._rows[id_]
         if self.family == "xview3":
             assert e.scene and e.window
-            folder = f"raw/xview3/scenes/{r['scene_id']}/{r['scene_id']}"
-            for pol in ("VV", "VH"):
-                self._pin(f"{folder}/{pol}_dB.tif")
+            self.verify_xview_bands(r["scene_id"])
             request = RasterRequest(scene=e.scene, product="xview3-db-10m", window=e.window)
             result = self._resolver.resolve(request)
             label_origin = Origin(

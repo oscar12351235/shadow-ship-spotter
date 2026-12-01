@@ -29,10 +29,26 @@ uv run python run.py scenes --date 2019-03-18 --zone 110.42 18.42 110.48 18.48
 
 The [data-layer guide](docs/data_layer.md) includes the source inventory, enforced compatibility
 matrix, configuration, archived scene review, live checks and offline replay. The review returns
-input evidence and AIS coverage limitations. Model training, inference, matching and the map UI
-are subsequent stages.
+input evidence and AIS coverage limitations.
 
-## Where the project is now (2026-11-24)
+## Run the ML pilot
+
+With the pinned xView3 data installed, these commands run the Lagos radar detector and the
+three-scene classifier comparison. Both work offline once their dependencies are installed.
+
+```sh
+uv run --locked --extra ml python run.py pilot lagos
+uv run --locked --extra ml python run.py pilot classifiers
+```
+
+Outputs include a candidate table, a scene overlay, a record of misses, two frozen classifiers
+and their per-chip predictions. [Original pilot results and scoring rules](docs/ml_pilot.md)
+
+The revised candidate stage raised full-scene Lagos recall from 47.0% to 97.6%. On fresh
+Lagos and Adriatic radar windows it reached 85.0% and 50.0%. The review queues and measured
+alert workloads are available for the next modelling round. [Run the revised detector and inspect its results](docs/candidate_stage.md)
+
+## Where the project is now (2026-12-01)
 
 - ✅ **Step 2 (data foundation):**
   - training/evaluation data downloaded and validated: xView3-SAR scenes and labels, SSDD, GFW
@@ -45,6 +61,9 @@ are subsequent stages.
 - The versioned pilot split and native chip readers work for training and evaluation. The
   archived Hainan scene can be reviewed by date and viewport. Its native DN preview still needs
   validated calibration before use by a model trained on xView3 dB imagery.
+- The Lagos detector found 232 of 277 reviewed vessels within its scored water area. The
+  image-feature classifier and small CNN have both been evaluated on the held-out North Sea
+  scene. Regional inference, AIS matching and the map UI remain open.
 
 ## Setup
 
@@ -60,6 +79,9 @@ Local secrets (e.g. the LSEG app key) go in a git-ignored `.env`; see `.env.exam
 | You want to know… | Read |
 |---|---|
 | Everything, from scratch | [`context.md`](context.md) |
+| Running `run.py`, what each loader file does, and next steps | [Markdown walkthrough](docs/data_loader_walkthrough.md) · [Plain text](docs/data_loader_walkthrough.txt) |
+| How the loaders work together and how to explain them to teammates | [Flowcharts (PDF)](docs/data_loader_flowchart.pdf) · [Team presentation (PowerPoint)](docs/data_loader_presentation.pptx) |
+| Which historical AIS reports overlap real radar pixels, and how to review the Hainan scene | [AIS field check and blind radar review](docs/archived_ais_and_radar_review.md) |
 | Loading policy, verified workflows and product compatibility | [`docs/data_layer.md`](docs/data_layer.md) |
 | What each data source contains, what it is for, whether it is useful, licences | [`docs/data_sources.md`](docs/data_sources.md) |
 | What was checked on each dataset and the results | [`docs/validation_results.md`](docs/validation_results.md) |

@@ -154,14 +154,29 @@
     "license": "non-commercial, CC BY-NC 4.0 (API terms); dataset-specific restrictions apply"
   },
   "dma_ais": {
-    "status": "located_not_downloaded",
+    "status": "2020-09-28 daily CSV recovered and verified, North Sea scene/time subset measured offline",
     "needs": [
       "ais_map (Danish waters only)",
       "matching validation with raw AIS"
     ],
-    "landing_page": "http://aisdata.ais.dk/",
-    "access": "public S3 listing (http://aisdata.ais.dk.s3.eu-central-1.amazonaws.com); 2020 as monthly zips (~15-17 GB), recent years as daily zips (~0.6-0.75 GB)",
-    "license": "see !_README_information_CSV_files.txt and DMA terms (not reviewed in detail)"
+    "landing_page": "https://www.dma.dk/safety-at-sea/navigational-information/ais-data",
+    "access": "Public monthly ZIP. A range read of the selected day is sufficient.",
+    "license": "https://www.dma.dk/safety-at-sea/navigational-information/ais-data/ais-data-management-policy",
+    "sample": {
+      "source": "https://s3.eu-central-1.amazonaws.com/aisdata.ais.dk/2020/aisdk-2020-09.zip",
+      "member": "aisdk-2020-09-28.csv",
+      "csv_sha256": "b92329935d89f783783e8f7370437851bdb741e85525349a71b4601419cb6296",
+      "raw": "raw/danish_ais/2020-09-28/aisdk-2020-09-28.csv.gz",
+      "scene": "S1A_IW_GRDH_1SDV_20200928T171800_20200928T171831_034562_0405EA_F164"
+    }
+  },
+  "hifleet_scs_201903": {
+    "status": "public demonstration inspected; project team reported on 2026-12-01 that HiFleet declined the March 2019 extract request",
+    "needs": ["reported historical positions around the Hainan overpass"],
+    "landing_page": "https://www.hifleet.com/datamart/35.html",
+    "sample": "https://www.hifleet.com/wp/wp-content/uploads/2021/07/demo.xlsx",
+    "sample_sha256": "0e0dc8ef530184a30f55ec28bc42f7098cae908f31805bc9249f6185a8bbfd8b",
+    "sample_scope": "1029 reports on 2020-08-19 outside the Hainan viewport. Full March 2019 archive and display rights unverified."
   },
   "noaa_marinecadastre_ais": {
     "status": "located_not_downloaded",
@@ -199,5 +214,23 @@
     "landing_page": "https://developers.lseg.com/en/article-catalog/article/vessel-tracking-part-1-visualizing-historical-vessel-positions",
     "endpoint": "GET https://vtracking.rdms.refinitiv.com/api/v1/Shipping/History (one IMO/RIC/ENI per call; Authorization: apikey-v1 <key>)",
     "notes": "documented history = most recent 24 h only; separate key/product; Eikon app key not assumed to work"
+  },
+  "esa_worldcover_2020": {
+    "status": "12 expected tile cells inventoried; published overlapping 2020 tiles downloaded and pinned for the coastal pilot",
+    "product": "ESA WorldCover 10 m 2020 v100 land-cover map",
+    "landing_page": "https://esa-worldcover.org/en/data-access",
+    "license": "CC BY 4.0",
+    "role": "Static annual contextual water classification; includes mixed coastal pixels and open-ocean coverage gaps",
+    "local_path": "data/raw/worldcover-2020-v100/",
+    "input_manifest": "data/splits/candidate-v2-inputs.json"
+  },
+  "sentinel_1_rtc_candidate_windows": {
+    "status": "six real two-band 4096 x 4096 windows retrieved; two date-disjoint test windows evaluated offline",
+    "product": "Sentinel-1 RTC gamma naught linear power, projected 10 m pixels",
+    "collection": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/sentinel-1-rtc",
+    "role": "Separate candidate-ranking and evaluation experiment with reviewed xView3 acquisition labels",
+    "access": "Planetary Computer public STAC and scoped Azure SAS; credentials excluded from receipts",
+    "local_path": "data/raw/pc-rtc-candidate-pilot/",
+    "input_manifest": "data/splits/candidate-rtc-inputs.json"
   }
 }
