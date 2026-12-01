@@ -1,0 +1,85 @@
+{
+  "scenes": {
+    "b1844cde847a3942v": [
+      "N03E000",
+      "N03E003",
+      "N06E000",
+      "N06E003"
+    ],
+    "fc2f57371370c521v": [
+      "N54E003",
+      "N54E006",
+      "N57E003",
+      "N57E006"
+    ],
+    "fe6a8d80fb5ebb8ev": [
+      "N42E012",
+      "N42E015",
+      "N45E012",
+      "N45E015"
+    ]
+  },
+  "owi_sha256": {
+    "fc2f57371370c521v": "96b588759c18daa6563ecb2b2eb44fa81e710154fda6c7376f479c4b40b7da60",
+    "b1844cde847a3942v": "08532213d61f37275d49d959f3e6cfa3e2ebef4c204b6f84b725175aa99ce62b",
+    "fe6a8d80fb5ebb8ev": "0bbcac9259bb28388ea6d95e21f580251c1291819aa0d439739d8130177d80e1"
+  },
+  "tiles": {
+    "N03E000": {
+      "file": "ESA_WorldCover_10m_2020_v100_N03E000_Map.tif",
+      "size": 5850688,
+      "sha256": "939e9e68a1e4582178e2fc25b2e26660a61b8938169ac378600584f5340779b9"
+    },
+    "N03E003": {
+      "file": "ESA_WorldCover_10m_2020_v100_N03E003_Map.tif",
+      "size": 10069681,
+      "sha256": "1e82e14a54cc0d47ecb3ecb0754f210596c43ad4b10cd8918a17a6d0fd836288"
+    },
+    "N06E000": {
+      "file": "ESA_WorldCover_10m_2020_v100_N06E000_Map.tif",
+      "size": 164208654,
+      "sha256": "e04833cc7b6e6491f34abb2e5d78ca724970157c773b64156b1383ee6f711dfd"
+    },
+    "N06E003": {
+      "file": "ESA_WorldCover_10m_2020_v100_N06E003_Map.tif",
+      "size": 130312809,
+      "sha256": "45adb38bebc44dcd1eb99257900cde25efa95219ad2db8aee8532b0461f9f77c"
+    },
+    "N42E012": {
+      "file": "ESA_WorldCover_10m_2020_v100_N42E012_Map.tif",
+      "size": 71649655,
+      "sha256": "916a8dff33f58823615f6f8ebe7fb84bd1b302f2a5b171c05831d1e6a1392996"
+    },
+    "N42E015": {
+      "file": "ESA_WorldCover_10m_2020_v100_N42E015_Map.tif",
+      "size": 58350899,
+      "sha256": "5415fbf5d79cc1e6660a837ce6948a3944d66c6c960e7734e93b0c3c2bc10c48"
+    },
+    "N45E012": {
+      "file": "ESA_WorldCover_10m_2020_v100_N45E012_Map.tif",
+      "size": 88924386,
+      "sha256": "32101fba09ab67441bed3c3519a16a3e5a156d23193e357472f3dc0927aa125f"
+    },
+    "N45E015": {
+      "file": "ESA_WorldCover_10m_2020_v100_N45E015_Map.tif",
+      "size": 96516825,
+      "sha256": "6ef6dbbe8cd4dd1eb9ee0aaf54a40d74b40ea84841a62299c8637c4ffa0afed1"
+    },
+    "N54E003": null,
+    "N54E006": {
+      "file": "ESA_WorldCover_10m_2020_v100_N54E006_Map.tif",
+      "size": 21128933,
+      "sha256": "df27138fc2a4ae2f5450a09c4aefb43de19101ac7483225a36d13f972f0064d1"
+    },
+    "N57E003": {
+      "file": "ESA_WorldCover_10m_2020_v100_N57E003_Map.tif",
+      "size": 10444402,
+      "sha256": "3c8c96f314f7b1b287b9576d7f0513ddcc6080242b3f1b89eaa3eb63a51963e6"
+    },
+    "N57E006": {
+      "file": "ESA_WorldCover_10m_2020_v100_N57E006_Map.tif",
+      "size": 53726186,
+      "sha256": "f931af8ac819a0ddc9501a26180fd387786d5f3d6a67088fcdf0c29d616f108f"
+    }
+  }
+}

@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from collections import Counter
 from datetime import date
+from importlib.util import find_spec
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -28,9 +30,23 @@ def main(argv: list[str] | None = None) -> int:
         "--online",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="enable PC metadata and native-window reads on cache misses",
+        help="enable network reads for the selected command, including pinned pilot inputs",
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    pilot = commands.add_parser("pilot", help="run an offline xView3 ML experiment")
+    pilot.add_argument(
+        "stage",
+        choices=(
+            "lagos",
+            "classifiers",
+            "candidates",
+            "candidate-rtc",
+            "candidate-review",
+            "candidate-grd",
+            "grd-alignment",
+        ),
+    )
+    pilot.add_argument("--output", type=Path, help="new directory for the completed run")
     train = commands.add_parser("training", help="inspect a pinned sample and the partition counts")
     train.add_argument("family", choices=("gfw-tiles", "xview3", "ssdd"))
     train.add_argument("--manifest", type=Path)
@@ -79,6 +95,56 @@ def main(argv: list[str] | None = None) -> int:
     if a.command in ("scenes", "study") and not (a.zone or a.bbox):
         parser.error("supply --zone or --bbox")
     try:
+        if a.command == "pilot":
+            if (
+                a.stage in ("candidates", "candidate-rtc", "candidate-grd", "grd-alignment")
+                and find_spec("sklearn") is None
+            ):
+                raise ValueError("Install the ML extra with uv sync --extra ml")
+            version = {"lagos": "v1", "classifiers": "v1"}.get(
+                a.stage, "v3" if "grd" in a.stage else "v2"
+            )
+            dest = a.output or a.data / "processed/ml-pilot" / version / a.stage
+            if dest.exists():
+                raise ValueError(f"{dest} already exists. Use --output for a new run.")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+                work = Path(tmp) / "run"
+                work.mkdir()
+                if a.stage == "lagos":
+                    from .ml.cfar import run as detect
+
+                    summary = detect(a.data, work)
+                elif a.stage == "candidate-rtc":
+                    from .ml.rtc_review import run as rtc_study
+
+                    summary = rtc_study(a.data, work, bool(a.online))
+                elif a.stage == "candidate-review":
+                    from .ml.candidate_review import make_review
+
+                    baseline = a.data / "processed/ml-pilot/v1/lagos"
+                    make_review(a.data, baseline, work / "patches")
+                    summary = {"sample": "24 unassociated candidates and 8 excluded vessel centres"}
+                elif a.stage == "grd-alignment":
+                    from .ml.grd_review import alignment_headline, run_alignment
+
+                    summary = alignment_headline(run_alignment(a.data, work, bool(a.online)))
+                elif a.stage == "candidate-grd":
+                    from .ml.grd_review import headline
+                    from .ml.grd_review import run as grd_study
+
+                    summary = headline(grd_study(a.data, work, bool(a.online)))
+                elif a.stage == "candidates":
+                    from .ml.candidates import run as candidates
+
+                    summary = candidates(a.data, work, bool(a.online))
+                else:
+                    from .ml.classifiers import run as compare
+
+                    summary = compare(a.data, work)
+                work.rename(dest)
+            print(json.dumps({"output": str(dest), "summary": summary}, indent=2, allow_nan=False))
+            return 0
         policy = Policy.read(a.config or a.data / "loading.toml")
         if a.online is not None:
             policy = policy.model_copy(update={"online": a.online})

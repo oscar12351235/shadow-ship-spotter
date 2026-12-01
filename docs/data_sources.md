@@ -19,7 +19,7 @@ specifies which of these sources the implemented data layer can use.
 |---|---|---|
 | **A. Training and evaluation** | Radar images with labelled vessels | xView3-SAR ✅ (primary), GFW detection tiles ✅ (classifier stage), SSDD ✅ (benchmark only) |
 | **B. Initial AIS map** | Vessel positions with timestamps for the chosen area and moment | No complete SCS source verified. LSEG Workspace provides a licensed sample. GFW point-level API entitlement is unverified. Published GFW detections have a separate comparison layer. |
-| **C. Reveal** | C1: the Sentinel-1 image and its acquisition time. C2: AIS close to that time for matching | C1: Planetary Computer ✅, CDSE ✅/📍. C2: LSEG (recent, partial) ✅, DMA raw AIS (Danish waters) 📍, GFW table as comparison ✅ |
+| **C. Reveal** | C1: the Sentinel-1 image and its acquisition time. C2: AIS close to that time for matching | C1: Planetary Computer ✅, CDSE ✅/📍. C2: LSEG (selected vessels) ✅, DMA raw AIS (North Sea pilot) ✅, GFW table as comparison ✅ |
 
 ✅ downloaded and validated, or access proven by an actual read · 📍 located, access route
 verified, not downloaded · ❌ unavailable · ❓ unverified.
@@ -360,7 +360,7 @@ comparison.
 that from ~2022 onboard AIS receivers "substantially improved" reception around China and Southeast
 Asia, so earlier SCS coverage is weaker.
 
-## 10. Danish Maritime Authority raw AIS — **Useful** for validating matching — 📍 not downloaded
+## 10. Danish Maritime Authority raw AIS — North Sea sample verified
 
 **What it is:** raw AIS messages for Danish waters, at `http://aisdata.ais.dk/` (a public S3
 listing, no login).
@@ -374,7 +374,9 @@ type and dimensions.
 **What we can use it for:** validating our matching procedure with genuine raw AIS against the
 labelled xView3 North Sea scene `fc2f57371370c521v`.
 
-**Is it useful?** **Useful** for method validation. It is not relevant to the SCS.
+The verified daily CSV for 28 September 2020 and the locally filtered North Sea positions are
+available for a matching pilot. The Hainan source search and the North Sea measurements are in
+the [archived AIS and radar review](archived_ais_and_radar_review.md).
 
 ## 11. NOAA MarineCadastre AIS — **Not useful now** — 📍 located
 
@@ -420,3 +422,8 @@ ungated), plus a one-scene sample repo.
 - Paolo, F. S. et al. (2024). Satellite mapping reveals extensive industrial activity at sea. Nature 625, 85–91. Data: figshare 10.6084/m9.figshare.24309469 / .24309475 (CC BY 4.0).
 - Luckett, C. et al. (2024). The SARFish Dataset and Challenge. WACV Workshops.
 - Contains modified Copernicus Sentinel data (2017–2025).
+
+
+## Coastal candidate pilot inputs
+
+The pilot uses twelve 3° WorldCover grid cells across the three native scene envelopes; the pinned inventory distinguishes a missing published tile from a missing local file. The 2020 v100 permanent-water class supplies shoreline context. Six additional two-band Planetary Computer RTC windows support a same-overpass product check and a separate candidate-ranking experiment. The windows are projected gamma-naught backscatter. Raw GRD digital numbers, native xView3 backscatter and RTC retain their separate product identities. [Verified acquisition, product comparison, geographic coverage and sources](candidate_stage.md)

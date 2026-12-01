@@ -1,0 +1,190 @@
+Shadow Ship Spotter data loader
+===============================
+
+Running the project
+-------------------
+
+From the repository root, with uv installed, run .\install.bat in Windows
+PowerShell or ./install.sh on macOS/Linux. Both install the Python 3.12
+project environment and dependencies.
+
+This scene search works on a fresh clone after setup.
+
+    uv run python run.py scenes --date 2020-09-28 --zone 4 55 8 57
+
+This searches the tracked scene inventory. It returns the North Sea xView3
+acquisition fc2f57371370c521v. The four numbers are west longitude, south
+latitude, east longitude and north latitude, in degrees.
+
+With the local xView3 imagery and annotations installed, you can load a sample.
+
+    uv run python run.py training xview3 --split validation
+
+This reads an 80 x 80 patch from both VV and VH radar bands and prints a JSON
+summary with its label, acquisition time, split, source files and valid pixel
+count. The Python TrainingSet.read() method returns the actual pixel array.
+
+Why running run.py by itself stops
+-----------------------------------
+
+The old run.py printed a demo table. The current run.py calls main() in
+src/shadow_ship_spotter/cli.py. The two observed errors occur at different stages.
+
+    ModuleNotFoundError: No module named 'shadow_ship_spotter'
+    The shell's plain python belonged to another project's environment.
+    Use uv run python from this repository to select the installed package.
+
+    run.py: error: the following arguments are required: command
+    The project environment loaded successfully. The command parser needs
+    one of the four operations below.
+
+    scenes     Find real satellite acquisitions for a date and area.
+    window     Read specified bands and a pixel window from a named scene.
+    training   Inspect a fixed training sample and its partition counts.
+    study      Review imagery, position reports and published predictions
+               for a named acquisition and geographic area.
+
+Run uv run python run.py --help for all commands, or append --help after a
+command for its parameters. In PyCharm, select the repository's .venv as the
+interpreter, run the root run.py, and set Script parameters to, for example,
+training xview3 --split validation. The CLI prints JSON and exits.
+
+Sharing the repository
+----------------------
+
+Commit ce6a8fb on main includes the CLI, loader modules, scene inventory and
+training manifest. The installer sets up dependencies. Large datasets, local
+caches and licensed exports live outside Git. Friends can run the North Sea
+inventory example immediately after setup. For pixel-based examples, follow
+the relevant acquisition instructions in data/README.md. Each person uses
+their own authorised access where a source requires it.
+
+What was built
+--------------
+
+Training. Classical models and neural networks can use the same pixels,
+labels and fixed splits. Images from the same known Sentinel acquisition
+group stay in one partition, including across releases. The three local
+xView3 scenes have 2,280 manually reviewed annotations and 27 AIS-only
+annotations. The latter are available as a separate weak-label product.
+SSDD crops have unknown parent scenes and form a separate benchmark.
+
+Scene review. A date and area identify available satellite acquisitions.
+After a scene is selected, the loader checks its footprint, reads a
+georeferenced preview, filters available position reports around acquisition
+time, and loads Global Fishing Watch (GFW) predictions as a comparison.
+Local data has priority. A missing radar band or rectangle can be filled
+only by a source compatible with that exact acquisition and product.
+
+For the tested Hainan viewport on 2019-03-18, both radar bands were available.
+GFW had six published predictions there. The selected LSEG historical export
+had zero position reports in the queried time window. Area-wide AIS reception
+was unknown, so the study returned insufficient_ais_information. The 79
+offline tests cover source selection, coverage, caching and consumer behaviour.
+
+Python files in src/shadow_ship_spotter/data/
+--------------------------------------------
+
+training.py
+    TrainingSet verifies pinned inputs and assembles xView3 radar chips,
+    GFW training tiles and SSDD images with their labels, splits and origins.
+
+study.py
+    Combines discovery, imagery, position reports and GFW predictions for a
+    scene review. Reports footprint coverage, valid preview pixels and the
+    outcome of each requested layer.
+
+catalog.py
+    Finds satellite acquisitions that intersect a UTC interval and geographic
+    area. Reads local metadata and can query the Planetary Computer catalogue.
+
+imagery.py
+    Resolves a request for particular bands and native pixel coordinates.
+    Reads xView3 rasters, verified local crops, cached windows or permitted
+    remote windows. Preserves the pixel units and the missing-data mask.
+
+geo.py
+    Converts longitude and latitude to raster rows and columns using the
+    image's map projection or its ground control points.
+
+observations.py
+    Reads named historical LSEG position exports and filters reports by area
+    and observation time. Merges exact duplicates, retains their sources,
+    flags conflicting observations and records the scope of each export.
+
+search_exports.py
+    Reads dated LSEG Search and registry exports. Keeps vessel identity
+    candidates tied to the lookup date and filters positions by the time of
+    the individual report.
+
+lseg.py
+    Supports the Workspace access probe. Finds the desktop connection,
+    parses responses, checks identifiers and coordinates, and provides
+    time-bounded interpolation for diagnostics.
+
+reference.py
+    Reads GFW's published predictions and matching categories for an exact
+    scene and area. Checks the source release for derived files. Also supplies
+    whole-scene prediction extracts used to choose candidates for the LSEG probe.
+
+ssdd.py
+    Parses SSDD's COCO and VOC annotations and official split lists. Compares
+    bounding boxes and provides image hashes for duplicate checks.
+
+contracts.py
+    Defines validated scene IDs, UTC intervals, geographic bounds, native
+    pixel windows, provider settings, result states and source records.
+
+compatibility.py
+    Defines permitted product substitutions and complementary products.
+    For example, a request for calibrated xView3 backscatter rejects raw
+    Sentinel-1 digital numbers even when both arrays have the same shape.
+
+storage.py
+    Publishes files and extracted directories atomically. Stores verified
+    raster windows in SQLite so overlapping requests can reuse saved pixels.
+
+http.py
+    Handles HTTP timeouts, bounded retries, rate limits and access failures.
+    Keeps request URLs and credentials out of error messages.
+
+download.py
+    Streams archives to disk, verifies sizes and checksums, and safely resumes
+    eligible interrupted transfers. The acquisition scripts use these helpers.
+
+__init__.py
+    Marks the directory as a Python package. This file is empty.
+
+Next steps
+----------
+
+1 December 2026 update. The first two milestones below are complete.
+See docs/ml_pilot.md for the commands, Lagos overlay and North Sea results.
+
+1. Produce the first scene-level detection baseline on xView3. Start with
+   Lagos and use the calibrated VV/VH rasters. A constant false alarm rate
+   (CFAR) detector selects pixels that stand out against their local
+   background. Save a candidate table and an overlay against the reviewed
+   labels so the team can inspect misses and false alarms. Mask invalid
+   pixels and record which part of the scene was evaluated.
+
+2. Compare a classifier using image features with a small convolutional
+   neural network. Give both the same chips and labels. Fit on Lagos, tune
+   on the Adriatic, then evaluate the frozen pipelines on the North Sea.
+   Report chip classification and full-scene detection separately. Three
+   scenes make this a pilot. Broader conclusions need additional reviewed scenes.
+
+3. Validate the South China Sea inputs in parallel. Check radar calibration
+   and map alignment before applying an xView3-trained model to Planetary
+   Computer imagery. Obtain independently reviewed regional examples.
+   Establish which historical position reports are available for the chosen
+   place and time, what reception they cover and which data may be displayed.
+
+4. Connect one historical scene to the map. Allow date and area selection,
+   show available position reports, then reveal the project's versioned
+   detections with their image patches, scores and timestamps. If AIS
+   coverage is unknown, show "insufficient AIS information" for matching.
+
+The detailed source inventory and compatibility matrix are in
+docs/data_layer.md. The loader policy is in data/loading.toml, and the
+fixed split and input hashes are in data/splits/training-v1.json.

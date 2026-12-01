@@ -32,5 +32,12 @@ Constraints established by the step-2 validation (see `docs/validation_results.m
 - Identical partitions must be used for the traditional-ML and CNN approaches; final evaluation of
   the full pipeline happens on held-out *scenes*.
 
+[`candidate-grd-inputs.json`](candidate-grd-inputs.json) pins one 6144 x 6144 native
+Planetary Computer GRD window per reviewed xView3 acquisition. Roles come from
+`training-v1.json`'s `split()` for each ESA product, so no assignment changed. Each window was
+placed where `GRD_validation.csv` has the most reviewed vessel centres. The file also pins the
+label tables, every window file and every WorldCover tile used. Five acquisitions are absent
+from Planetary Computer and are listed under `unavailable`.
+
 A separate SSDD training experiment would require reviewed duplicate/overlap groups and a
 new manifest version. Use the [data-layer guide](../../docs/data_layer.md) for examples.

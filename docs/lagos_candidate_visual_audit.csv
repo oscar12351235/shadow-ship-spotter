@@ -1,0 +1,33 @@
+patch,appearance,evidence
+P01,patterned_context,Centre is one of many similarly sized round returns in both bands.
+P02,shoreline_ambiguous,Centre touches the bright boundary and a narrow line reaches the shore.
+P03,compact_return,Two adjacent compact returns are separable from the background in both bands.
+P04,compact_return,Elongated bright centre appears in both bands with a linear feature nearby.
+P05,patterned_context,Repeated bright dots have similar spacing and brightness along the boundary.
+P06,compact_return,Elongated isolated return in VV with little support in VH.
+P07,patterned_context,The VV centre lies in a wider field of streaks with weak VH contrast.
+P08,compact_return,Bright horizontal return in both bands near a curving bright boundary.
+P09,compact_return,Elongated VV return is visible at centre against a textured background.
+P10,patterned_context,Multiple similar round returns surround the compact centre.
+P11,patterned_context,Compact centre sits beside a field of circular and ring-shaped returns.
+P12,ambiguous,Central speckle is bright but has little clearly resolved shape.
+P13,ambiguous,Saturated cross-shaped response and a second similar reflector obscure object shape.
+P14,shoreline_ambiguous,Small centre adjoins a bright bank with other shore-connected returns.
+P15,shoreline_ambiguous,Bright linear return merges with a shoreline installation or quay.
+P16,shoreline_ambiguous,Centre lies on the margin of a narrow dark channel and a textured bank.
+P17,patterned_context,Many similar circular reflectors merge into a ring pattern nearby.
+P18,compact_return,Isolated elongated central VV and VH echo with a thin trailing line.
+P19,shoreline_ambiguous,Bright waterfront return adjoins other linear and point reflectors.
+P20,compact_return,Compact collocated VV and VH echo on the dark side of a shoreline.
+P21,patterned_context,Centre joins a winding irregular reflector visible in both bands.
+P22,patterned_context,Centre is part of a nearshore field of similar bright dots.
+P23,patterned_context,Textured bright background with repeating returns and rings nearby.
+P24,ambiguous,Weak central point near a much brighter off-centre reflector.
+P25,patterned_context,Point belongs to a run of regularly spaced compact echoes in both bands.
+P26,patterned_context,Bright VV streak in a wider field of streaks with poor VH contrast.
+P27,compact_return,Distinct bright centre visible in both channels with neighbouring point returns.
+P28,shoreline_ambiguous,Very weak centre immediately adjacent to bright land.
+P29,ambiguous,Bright VV point against textured clutter with little contrast in VH.
+P30,patterned_context,Central echo resembles neighbouring regularly spaced points.
+P31,compact_return,Elongated return visible primarily in VV with larger bright features further away.
+P32,compact_return,Compact echo in both bands close to two other bright points near shore.
