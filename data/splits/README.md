@@ -39,5 +39,7 @@ placed where `GRD_validation.csv` has the most reviewed vessel centres. The file
 label tables, every window file and every WorldCover tile used. Five acquisitions are absent
 from Planetary Computer and are listed under `unavailable`.
 
+[`candidate-grd-public-inputs.json`](candidate-grd-public-inputs.json) pins the fresh test: one window for each of the 131 xView3 public acquisitions that Planetary Computer serves as the identical product and that share no datatake with the GRD work. All are test-only, outside the `training-v1.json` rule. The 19 exclusions are listed with reasons.
+
 A separate SSDD training experiment would require reviewed duplicate/overlap groups and a
 new manifest version. Use the [data-layer guide](../../docs/data_layer.md) for examples.

@@ -46,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
             "grd-alignment",
             "reveal-north-sea",
             "chip-ranker",
+            "public-test",
         ),
     )
     pilot.add_argument("--output", type=Path, help="new directory for the completed run")
@@ -120,12 +121,14 @@ def main(argv: list[str] | None = None) -> int:
                     "grd-alignment",
                     "reveal-north-sea",
                     "chip-ranker",
+                    "public-test",
                 )
                 and find_spec("sklearn") is None
             ):
                 raise ValueError("Install the ML extra with uv sync --extra ml")
             version = {"lagos": "v1", "classifiers": "v1"}.get(
-                a.stage, "v3" if any(k in a.stage for k in ("grd", "reveal", "chip")) else "v2"
+                a.stage,
+                "v3" if any(k in a.stage for k in ("grd", "reveal", "chip", "public")) else "v2",
             )
             dest = a.output or a.data / "processed/ml-pilot" / version / a.stage
             if dest.exists():
@@ -148,6 +151,24 @@ def main(argv: list[str] | None = None) -> int:
                     baseline = a.data / "processed/ml-pilot/v1/lagos"
                     make_review(a.data, baseline, work / "patches")
                     summary = {"sample": "24 unassociated candidates and 8 excluded vessel centres"}
+                elif a.stage == "public-test":
+                    from .ml.public_test import run as public_test
+
+                    result = public_test(a.data, work, bool(a.online))
+                    shown = (
+                        "found",
+                        "reviewed_vessels",
+                        "recall_all",
+                        "additional_reviews_per_100km2",
+                    )
+                    summary = {
+                        "acquisitions": result["acquisitions"],
+                        "label_placement": result["label_placement"],
+                        "all": {
+                            m: {q: {k: r[q][k] for k in shown} for q in ("recall", "budget")}
+                            for m, r in result["results"]["all"].items()
+                        },
+                    }
                 elif a.stage == "chip-ranker":
                     from .ml.chip_ranker import run as chip_ranker
 
