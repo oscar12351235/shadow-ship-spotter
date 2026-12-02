@@ -89,6 +89,10 @@ uv sync --locked --extra ml --extra api --all-groups
 uv run --locked --extra ml --extra api python run.py --online serve --port 8000
 ```
 
+The map is a React app in `frontend/`. Build it once (`cd frontend && npm install && npm run
+build`), start the backend as above, and open http://127.0.0.1:8000/. Its flow and URL
+parameters are in [map application](docs/map_app.md).
+
 ## Where the project is now (2026-12-01)
 
 - ✅ **Step 2 (data foundation):**
@@ -122,6 +126,7 @@ Local secrets (e.g. the LSEG app key) go in a git-ignored `.env`; see `.env.exam
 | Everything, from scratch | [`context.md`](context.md) |
 | Running `run.py`, what each loader file does, and next steps | [Markdown walkthrough](docs/data_loader_walkthrough.md) · [Plain text](docs/data_loader_walkthrough.txt) |
 | How the loaders work together and how to explain them to teammates | [Flowcharts (PDF)](docs/data_loader_flowchart.pdf) · [Team presentation (PowerPoint)](docs/data_loader_presentation.pptx) |
+| The React map: running it, the reveal flow, links to specific cases | [`docs/map_app.md`](docs/map_app.md) |
 | The HTTP backend for the map, and what the GFW API provides | [`docs/backend.md`](docs/backend.md) |
 | Detections for any product and box, and the GeoJSON contract for the app | [`docs/inference.md`](docs/inference.md) |
 | The fresh, untouched test of all rankers on the xView3 public partition | [`docs/public_test.md`](docs/public_test.md) |

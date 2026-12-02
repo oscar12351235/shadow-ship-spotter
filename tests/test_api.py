@@ -42,14 +42,26 @@ def fake_discover(data, area, window, online=False):
             end=datetime(2019, 3, 18, 10, 48, 42, tzinfo=UTC),
         ),
     )
-    hit = SimpleNamespace(scene=scene, covers_aoi=True, intersection_bounds=area)
+    footprint = {
+        "type": "Polygon",
+        "coordinates": [[[110, 18], [111, 18], [111, 19], [110, 19], [110, 18]]],
+    }
+    hit = SimpleNamespace(
+        scene=scene,
+        covers_aoi=True,
+        intersection_bounds=area,
+        footprint=footprint,
+        aoi_fraction=1.0,
+    )
     return SimpleNamespace(state=State.COMPLETE, hits=(hit,))
 
 
 @pytest.fixture
 def client(tmp_path):
     return TestClient(
-        api.create_app(tmp_path, online=False, detect_fn=fake_detect, discover_fn=fake_discover)
+        api.create_app(
+            tmp_path, online=False, detect_fn=fake_detect, discover_fn=fake_discover, map_build=None
+        )
     )
 
 
@@ -72,7 +84,12 @@ def test_scenes_lists_detectable_acquisitions_and_rejects_bad_boxes(client):
     r = client.get("/api/scenes", params={"date": "2019-03-18", "bbox": "110.2,18.2,110.7,18.6"})
     body = r.json()
     assert r.status_code == 200 and body["scenes"][0]["detectable"] is True
-    assert body["scenes"][0]["bbox_fraction_approx"] == pytest.approx(1.0)
+    assert body["scenes"][0]["bbox_fraction"] == pytest.approx(1.0)
+    assert body["scenes"][0]["footprint"]["type"] == "Polygon"
+    week = {"date": "2019-03-15", "end": "2019-03-21", "bbox": "110.2,18.2,110.7,18.6"}
+    assert client.get("/api/scenes", params=week).json()["end"] == "2019-03-21"
+    month = {"date": "2019-01-01", "end": "2019-03-21", "bbox": "110.2,18.2,110.7,18.6"}
+    assert client.get("/api/scenes", params=month).status_code == 422
     assert (
         client.get("/api/scenes", params={"date": "2019-03-18", "bbox": "1,2,3"}).status_code == 422
     )
@@ -187,3 +204,28 @@ def test_request_keys_ignore_naming_and_tiny_float_noise():
     assert api.request_key(a, "m") == api.request_key(b, "m")
     assert api.request_key(a, "m") != api.request_key(a, "other-model")
     assert json.dumps(api.DEV_ORIGINS)
+
+
+def test_root_serves_the_built_map_or_explains_how(tmp_path):
+    build = tmp_path / "dist"
+    build.mkdir()
+    (build / "index.html").write_text("<!doctype html><title>map</title>")
+    with_map = TestClient(
+        api.create_app(
+            tmp_path,
+            online=False,
+            detect_fn=fake_detect,
+            discover_fn=fake_discover,
+            map_build=build,
+        )
+    )
+    page = with_map.get("/?bbox=1,2,3,4")
+    assert page.status_code == 200 and "<title>map</title>" in page.text
+    assert with_map.get("/api/health").json()["status"] == "ok"
+    without = TestClient(
+        api.create_app(
+            tmp_path, online=False, detect_fn=fake_detect, discover_fn=fake_discover, map_build=None
+        )
+    )
+    body = without.get("/").json()
+    assert "npm run build" in body["build_the_map"] and body["api_reference"] == "/docs"

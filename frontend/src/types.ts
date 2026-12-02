@@ -1,0 +1,130 @@
+/** Shapes returned by the backend (`docs/backend.md`, `docs/inference.md`). */
+
+export type BBox = [number, number, number, number]; // west, south, east, north
+
+export interface Scene {
+  scene: string;
+  source: string;
+  detectable: boolean;
+  start_utc: string;
+  end_utc: string;
+  covers_bbox: boolean;
+  bbox_fraction: number | null;
+  footprint: GeoJSON.Polygon | GeoJSON.MultiPolygon | null;
+}
+
+export interface ScenesResponse {
+  state: string;
+  date: string;
+  end: string;
+  bbox: BBox;
+  scenes: Scene[];
+  message: string | null;
+}
+
+export interface AisPosition {
+  mmsi: number;
+  t: number; // UTC epoch seconds
+  lon: number;
+  lat: number;
+  sog_kn?: number | null;
+  cog_deg?: number | null;
+  name?: string | null;
+  ship_type?: string | null;
+  transponder?: string | null;
+}
+
+export interface AisResponse {
+  available: boolean;
+  source: string;
+  reports?: number;
+  positions: AisPosition[];
+  message?: string;
+}
+
+export type JobState = "queued" | "running" | "done" | "failed";
+
+export interface Job {
+  id: string;
+  key: string;
+  state: JobState;
+  stage: string | null;
+  created_utc: string;
+  finished_utc: string | null;
+  result_url: string | null;
+  cached: boolean;
+  error: string | null;
+}
+
+export type Status = "matched" | "unmatched" | "fixed_structure" | "insufficient";
+export type Queue = "budget" | "high_recall";
+
+export interface DetectionProps {
+  kind: "detection";
+  id: string;
+  queue: Queue;
+  rank: number;
+  score: number;
+  radar_contrast: number;
+  imaged_utc: string;
+  status: Status;
+  status_reason: string;
+  ais_mmsi: number | null;
+  ais_distance_m: number | null;
+  chip_png_base64?: string;
+}
+
+export interface AisVesselProps {
+  kind: "ais_vessel";
+  mmsi: number;
+  name: string | null;
+  ship_type: string | null;
+  sog_kn: number | null;
+  cog_deg: number | null;
+  position: string;
+  report_gap_s: number;
+  detected: boolean;
+}
+
+export interface GfwPredictionProps {
+  kind: "gfw_prediction";
+  gfw_category: string;
+  gfw_length_m: number | null;
+  our_detection_within_200m: boolean;
+}
+
+export type FeatureProps = DetectionProps | AisVesselProps | GfwPredictionProps;
+
+export interface ResultMetadata {
+  schema: string;
+  scene: string;
+  acquisition_utc: [string, string];
+  aoi: BBox;
+  aoi_coverage_fraction: number;
+  footprint: GeoJSON.Polygon | GeoJSON.MultiPolygon;
+  generated_utc: string;
+  caution: string;
+  state: "complete" | "partial_coverage" | "no_imagery";
+  model?: { name: string; file: string; sha256: string };
+  ais?: { source: string; vessels_positioned: number; gate_m: number } | null;
+  gfw_reference?: {
+    source: string;
+    predictions: number;
+    with_our_detection_within_200m: number;
+  } | null;
+  counts?: Record<string, number>;
+}
+
+export interface DetectionResult {
+  type: "FeatureCollection";
+  features: GeoJSON.Feature<GeoJSON.Point, FeatureProps>[];
+  metadata: ResultMetadata;
+}
+
+export interface PresenceProps {
+  kind: "gfw_presence";
+  hour_utc: string;
+  flag: string;
+  vessel_hours: number;
+  vessels: number;
+}
