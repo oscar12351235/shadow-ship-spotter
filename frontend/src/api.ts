@@ -1,4 +1,15 @@
-import type { AisResponse, BBox, DetectionResult, Job, PresenceProps, ScenesResponse } from "./types";
+import type {
+  AisChoice,
+  AisResponse,
+  AisSource,
+  BBox,
+  DetectionResult,
+  GfwDetectionProps,
+  GfwSensor,
+  Job,
+  PresenceProps,
+  ScenesResponse,
+} from "./types";
 
 /** Error carrying the backend's message, safe to show to the user. */
 export class ApiError extends Error {}
@@ -32,7 +43,15 @@ export const api = {
     ),
   ais: (scene: string, bbox: BBox) =>
     call<AisResponse>(`/api/ais?scene=${encodeURIComponent(scene)}&bbox=${box(bbox)}`),
-  submit: (scene: string, bbox: BBox, ais: "none" | "danish") =>
+  sources: (scene: string, bbox: BBox) =>
+    call<{ scene: string; sources: AisSource[] }>(
+      `/api/ais/sources?scene=${encodeURIComponent(scene)}&bbox=${box(bbox)}`,
+    ),
+  gfwDetections: (kind: GfwSensor, bbox: BBox, start: string, end: string) =>
+    call<GeoJSON.FeatureCollection<GeoJSON.Point, GfwDetectionProps>>(
+      `/api/context/gfw-detections?kind=${kind}&bbox=${box(bbox)}&start=${start}&end=${end}`,
+    ),
+  submit: (scene: string, bbox: BBox, ais: AisChoice) =>
     call<Job>("/api/detections", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

@@ -372,7 +372,16 @@ type and dimensions.
 - Recent data comes as daily zips (~0.6–0.75 GB, e.g. 2026-10-01 → 2026-11-20).
 
 **What we can use it for:** validating our matching procedure with genuine raw AIS against the
-labelled xView3 North Sea scene `fc2f57371370c521v`.
+labelled xView3 North Sea scene `fc2f57371370c521v`, and, since 2 December 2026, position-level
+AIS for any Sentinel-1 acquisition in Danish waters from March 2006 to three days ago. The backend
+streams the day's CSV from the archive with byte ranges and keeps only the box and ±30 minutes
+(`data/danish_ais.py`). The layouts are:
+- monthly zips `YYYY/aisdk-YYYY-MM.zip` for 2006–2023;
+- daily zips `YYYY/aisdk-YYYY-MM-DD.zip` for 2024 to 26 February 2025;
+- daily zips `aisdk-YYYY-MM-DD.zip` since then.
+
+Streaming 28 September 2020 from the monthly zip gave exactly the 12,488 reports of the pinned
+file. See [AIS and satellite sources](ais_and_satellite_sources.md).
 
 The verified daily CSV for 28 September 2020 and the locally filtered North Sea positions are
 available for a matching pilot. The Hainan source search and the North Sea measurements are in

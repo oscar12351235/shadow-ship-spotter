@@ -155,6 +155,31 @@ end to end in headless Chrome against the live backend. [Map application](docs/m
 After a reveal the map switches to the zone's Sentinel-1 radar image (VV, about 16 m pixels for
 a 30 km zone), with Map, Radar and Radar on map views.
 
+**AIS and satellite sources, 2 December 2026.** [AIS and satellite sources](docs/ais_and_satellite_sources.md)
+
+AIS: the map now offers the sources that apply to each acquisition.
+- **Danish AIS, read on demand:** any day from March 2006 to three days ago in Danish waters.
+  Streaming 28 September 2020 from the archive gave exactly the pinned file's 12,488 reports.
+- **GFW hourly AIS presence, cell level, worldwide:** a detection is matched if AIS was heard in
+  its 0.01° cell in the overpass hour. Checked against position-level matching on two North Sea
+  dates: 108 of 113 AIS-matched detections were cell-matched, and 5 of 211 cell-unmatched
+  detections had an AIS match.
+- **South China Sea:** presence is dense in busy waters (470 cells in the Pearl River box in one
+  overpass hour; 645 budget-queue detections, 512 matched and 133 unmatched at cell level), and
+  absent off Hainan.
+- **Still unavailable:** position-level SCS AIS. aisstream.io shuts down on 31 December 2026,
+  and GFW per-vessel presence is paused. The remaining routes are a university licence for a
+  commercial archive, or a paid provider.
+
+Satellites:
+- **Sentinel-1C and 1D are on Planetary Computer** and work unchanged: 10 acquisition days in
+  61 over the Hainan box, and 41 over the North Sea box.
+- **The open SCS gets no Sentinel-1 imagery** (Spratlys, Paracels: 0 days).
+- **GFW's Sentinel-2 detections cover that gap:** 10 days at the Spratlys and 13 at the
+  Paracels in October 2026. The day strip marks them, and a context layer shows them.
+- **Not available:** VIIRS (403 with this token). NISAR is public but would need a new
+  L-band detector.
+
 The historical Hainan study returned two 80 × 80 raw-DN windows and 231 WGS84 parent
 control points. Both windows replayed offline with their original retrieval receipts.
 The viewport contained six GFW predictions and zero selected LSEG reports in the acquisition
@@ -300,6 +325,7 @@ detection.
 | Matching code | ✅ North Sea prototype: interpolated AIS, radar motion correction, reception rule, fixed-structure mask |
 | Inference entry point for the app | ✅ `run.py detect`: any product and box to GeoJSON (`docs/inference.md`) |
 | Backend (FastAPI) | ✅ `run.py serve`: scenes, detection jobs, AIS, GFW context (`docs/backend.md`) |
+| AIS sources | ✅ Danish AIS on demand (position level); GFW presence worldwide (cell level); no position-level SCS source (`docs/ais_and_satellite_sources.md`) |
 | Frontend (React map) | ✅ `frontend/`: full reveal flow against the backend (`docs/map_app.md`) |
 
 **What exists now:**
@@ -374,8 +400,8 @@ Everything downloaded lives under `data/raw/` (≈ 21 GB) and `data/processed/` 
 | **CDSE** | The official ESA/Copernicus Sentinel archive | C1 discovery, candidate imagery source | **Useful** | ✅ exact catalogue hit, pixel compatibility unverified |
 | **LSEG Workspace (Eikon)** | Selected-vessel historical reports and latest-location snapshots | B and C2 within the sampled identifiers and times | **Limited** | ✅ prior licensed exports loaded offline |
 | **LSEG Vessel Tracking API** | Separate LSEG product: last 24 h of positions | B (live) | **Not useful now** | 📍 no key |
-| **GFW API** | GFW's online API: AIS-derived events, gridded presence, vessel identity | Context for B and C2 in the SCS | **Useful as context** | ✅ token works; events and presence by flag answer; per-vessel presence paused; no tracks |
-| **DMA raw AIS** | Received AIS reports from Danish waters | C2 for validating matching | **Useful** (validation) | ✅ used for matching in the North Sea reveal |
+| **GFW API** | GFW's online API: AIS-derived events, gridded presence, Sentinel-1/2 detections, vessel identity | B and C2 at cell level, worldwide; extra satellite looks | **Useful** | ✅ token works; hourly presence is the cell-level AIS source; Sentinel-1/2 detections answer; per-vessel presence paused; no tracks; VIIRS 403 |
+| **DMA raw AIS** | Received AIS reports from Danish waters | C2 (position level) in Danish waters | **Useful** | ✅ read on demand for any day, March 2006 to three days ago |
 | **NOAA MarineCadastre AIS** | Raw AIS messages from US waters | — | **Not useful now** | 📍 |
 | **SARFish** | Public copy of the xView3 images in original ESA format, and the labels in that native grid | A (native-grid labels) | **Useful** | ✅ `GRD_validation.csv` used; images not downloaded |
 | **ESA WorldCover 2020** | 10 m global land-cover map; class 80 is permanent water | Water search mask | **Useful** | ✅ 21 tiles pinned |

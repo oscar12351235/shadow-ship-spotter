@@ -15,6 +15,10 @@ Endpoints (all JSON, under ``/api``):
 - ``GET  /context/gfw-events?bbox=...&start=...&end=...``: GFW AIS-derived events (context only).
 - ``GET  /context/gfw-presence?bbox=...&start=...&end=...``: GFW hourly AIS presence (context).
 - ``GET  /context/gfw-status``: which GFW features answer now.
+- ``GET  /ais/sources?scene=...&bbox=...``: AIS sources for an acquisition (position or cell
+  level); Danish AIS is offered for any day in Danish waters and read on demand.
+- ``GET  /context/gfw-detections?kind=sar|sentinel2&bbox=...&start=...&end=...``: GFW's own
+  satellite vessel detections (Sentinel-1 radar or Sentinel-2 optical), matched or not to AIS.
 
 Detection runs one job at a time: a job is CPU- and memory-heavy and mostly waits on the window
 download the first time. Results are cached on disk by product, box, AIS source and model digest.
@@ -70,7 +74,7 @@ def parse_bbox(text: str) -> tuple[float, float, float, float]:
 class DetectRequest(BaseModel):
     scene: str = Field(pattern=SCENE_PATTERN, description="ESA product name or PC item id")
     bbox: tuple[float, float, float, float]
-    ais: Literal["none", "danish"] = "none"
+    ais: Literal["none", "danish", "gfw-presence"] = "none"
     chips: bool = True
 
     @field_validator("bbox")
@@ -109,33 +113,107 @@ def request_key(req: DetectRequest, model: str) -> str:
     return hashlib.sha256(json.dumps(payload).encode()).hexdigest()[:16]
 
 
-def danish_ais(data: Path, scene: str, bbox) -> Path | None:
-    """Danish AIS around the overpass, in the provider-neutral contract (cached Parquet)."""
+def danish_ais(
+    data: Path,
+    scene: str,
+    bbox,
+    fetch: bool = False,
+    progress: Callable[[str], None] | None = None,
+) -> Path | None:
+    """Danish AIS around the overpass, in the provider-neutral contract (cached Parquet).
+
+    A pinned local day file is used when present. Otherwise, with ``fetch``, the day is streamed
+    from the public archive (``data.danish_ais``); without it, only an earlier extract is returned.
+    A JSON receipt beside the Parquet records where the positions came from.
+    """
+    from ..data import danish_ais as dma
     from ..ml import reveal
 
     if scene.count("_") != 8:
         return None  # an item id lacks the full product name with its sensing times
     interval = sensing_interval(scene)
-    day = interval.start.date().isoformat()
-    if day not in DANISH_DAYS or not (data / DANISH_DAYS[day][0]).exists():
-        return None
-    path, digest = DANISH_DAYS[day]
+    day = interval.start.date()
     key = hashlib.sha256(json.dumps([scene, list(bbox)]).encode()).hexdigest()[:16]
     dest = data / AIS_CACHE / f"{key}.parquet"
-    if not dest.exists():
-        mid = (interval.start.timestamp() + interval.end.timestamp()) / 2
-        w, s, e, n = bbox
-        ais = reveal.read_ais(
-            data,
-            (w - 0.2, s - 0.2, e + 0.2, n + 0.2),
-            mid - reveal.HALF_WINDOW_S,
-            mid + reveal.HALF_WINDOW_S,
-            path,
-            digest,
+    if dest.exists():
+        return dest
+    mid = (interval.start.timestamp() + interval.end.timestamp()) / 2
+    w, s, e, n = bbox
+    around = (w - 0.2, s - 0.2, e + 0.2, n + 0.2)
+    t0, t1 = mid - reveal.HALF_WINDOW_S, mid + reveal.HALF_WINDOW_S
+    pinned = DANISH_DAYS.get(day.isoformat())
+    if pinned and (data / pinned[0]).exists():
+        ais = reveal.read_ais(data, around, t0, t1, *pinned)
+        receipt: dict[str, Any] = dict(
+            source="Danish Maritime Authority AIS archive (pinned local day file)",
+            file=pinned[0],
+            sha256=pinned[1],
+            reports=int(len(ais)),
         )
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        ais.to_parquet(dest, index=False)
+    elif fetch and dma.covers(bbox, day):
+        ais, receipt = dma.positions(day, around, t0, t1, progress)
+    else:
+        return None
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    ais.to_parquet(dest, index=False)
+    dest.with_suffix(".json").write_text(json.dumps(receipt, indent=2))
     return dest
+
+
+def gfw_presence_near(scene: str, bbox) -> list[dict]:
+    """GFW hourly AIS presence around the box on the acquisition day (and the day either side)."""
+    from ..data import gfw
+
+    day = sensing_interval(scene).start.date()
+    w, s, e, n = bbox
+    return gfw.presence(
+        (w - 0.2, s - 0.2, e + 0.2, n + 0.2),
+        (day - timedelta(days=1)).isoformat(),
+        (day + timedelta(days=2)).isoformat(),
+    )
+
+
+def ais_sources(data: Path, scene: str, bbox, online: bool) -> list[dict]:
+    """AIS sources that can apply to this acquisition and box, best first."""
+    from ..config import get_secret, load_dotenv
+    from ..data import danish_ais as dma
+
+    out: list[dict] = []
+    if scene.count("_") != 8:
+        return out
+    day = sensing_interval(scene).start.date()
+    ready = danish_ais(data, scene, bbox) is not None
+    if ready or (online and dma.covers(bbox, day)):
+        out.append(
+            dict(
+                id="danish",
+                label="Danish Maritime Authority",
+                level="position",
+                ready=ready,
+                detail="Received AIS positions, interpolated to each pixel row; 300 m matching"
+                + (
+                    ""
+                    if ready
+                    else ". Read from the public archive when you reveal: part of a "
+                    "0.6 GB day file, once"
+                ),
+            )
+        )
+    load_dotenv()
+    if get_secret("GFW_API_ACCESS_TOKEN") and date(2017, 1, 1) <= day <= date.today() - timedelta(
+        days=5
+    ):
+        out.append(
+            dict(
+                id="gfw-presence",
+                label="Global Fishing Watch AIS presence",
+                level="cell",
+                ready=True,
+                detail="Hourly 0.01° cells from satellite and terrestrial AIS, compared with "
+                "detections at cell level (about 1 km, the overpass hour); no vessel identities",
+            )
+        )
+    return out
 
 
 class Jobs:
@@ -181,11 +259,18 @@ class Jobs:
 
         try:
             ais = None
+            presence = None
             if req.ais == "danish":
                 progress("reading Danish AIS")
-                ais = danish_ais(self.data, req.scene, req.bbox)
+                ais = danish_ais(self.data, req.scene, req.bbox, self.online, progress)
                 if ais is None:
-                    raise ValueError("no Danish AIS day file covers this acquisition")
+                    raise ValueError(
+                        "no Danish AIS for this acquisition: outside Danish waters, before March "
+                        "2006, within the three-day publication delay, or the server is offline"
+                    )
+            elif req.ais == "gfw-presence":
+                progress("reading GFW AIS presence")
+                presence = gfw_presence_near(req.scene, req.bbox)
             result = self.detect_fn(
                 self.data,
                 req.scene,
@@ -195,6 +280,7 @@ class Jobs:
                 with_chips=req.chips,
                 progress=progress,
                 radar_png=self.radar_path(job.key),
+                presence=presence,
             )
             if result.get("metadata", {}).get("radar_overlay"):
                 result["metadata"]["radar_overlay"]["url"] = f"/api/detections/{job.key}/radar.png"
@@ -323,14 +409,26 @@ def create_app(
     ) -> dict:
         import pandas as pd
 
+        from ..data import danish_ais as dma
+
         box_ = parse_bbox(bbox)
         path = danish_ais(data, scene, box_)
         if path is None:
+            later = (
+                online
+                and scene.count("_") == 8
+                and dma.covers(box_, sensing_interval(scene).start.date())
+            )
             return dict(
                 available=False,
+                fetch_on_reveal=later,
                 source=source,
                 positions=[],
-                message="No AIS source for this acquisition: insufficient AIS information.",
+                message=(
+                    "Danish AIS for this day is read from the public archive when you reveal."
+                    if later
+                    else "No AIS source for this acquisition: insufficient AIS information."
+                ),
             )
         frame = pd.read_parquet(path)
         cols = ["mmsi", "t", "lon", "lat", "sog_kn", "cog_deg", "name", "ship_type", "transponder"]
@@ -363,6 +461,38 @@ def create_app(
                 source="Global Fishing Watch events API v3 (AIS-derived episodes)",
                 caution="Event positions are representative points of multi-hour episodes, "
                 "not AIS positions at the radar overpass.",
+            ),
+        )
+
+    @app.get("/api/ais/sources")
+    def sources(
+        scene: Annotated[str, Query(pattern=SCENE_PATTERN)], bbox: Annotated[str, Query()]
+    ) -> dict:
+        return dict(scene=scene, sources=ais_sources(data, scene, parse_bbox(bbox), online))
+
+    @app.get("/api/context/gfw-detections")
+    def gfw_detections(
+        kind: Literal["sar", "sentinel2"],
+        bbox: Annotated[str, Query()],
+        start: Annotated[date, Query()],
+        end: Annotated[date, Query()],
+    ) -> dict:
+        from ..data import gfw
+
+        box_ = parse_bbox(bbox)
+        if end <= start or (end - start).days > 31:
+            raise HTTPException(422, "end must follow start, within 31 days")
+        try:
+            features = gfw.detections(kind, box_, start.isoformat(), end.isoformat())
+        except SourceError as exc:
+            raise HTTPException(502, f"GFW detections unavailable: {exc}") from None
+        return dict(
+            type="FeatureCollection",
+            features=features,
+            metadata=dict(
+                source=f"Global Fishing Watch: {gfw.DETECTION_DATASETS[kind][1]}",
+                caution="GFW's own detections and AIS matching, per day and 0.01° cell; "
+                "not this application's detections.",
             ),
         )
 

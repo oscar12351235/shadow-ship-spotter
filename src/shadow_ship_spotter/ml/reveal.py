@@ -153,45 +153,20 @@ def read_ais(
     path: str = AIS_FILE,
     sha256: str = AIS_SHA256,
 ):
-    """Class A/B positions with nine-digit MMSIs inside a lon/lat box and a UTC interval.
+    """Class A/B positions with nine-digit MMSIs inside a lon/lat box and a UTC interval, from a
+    pinned Danish day CSV (see ``data.danish_ais`` for the filter and the on-demand reader)."""
+    from ..data import danish_ais
 
-    The Danish CSV has no timezone. The archived-AIS check found 114 of 115 independent
-    LSEG fixes agreeing within 10 s and about 100 m when read as UTC, so it is read as UTC.
-    """
     source = data / path
     if file_hash(source) != sha256:
         raise ValueError("Danish AIS day file differs from its pinned digest")
-    cols = {
-        "# Timestamp": "time",
-        "Type of mobile": "transponder",
-        "MMSI": "mmsi",
-        "Latitude": "lat",
-        "Longitude": "lon",
-        "Navigational status": "status",
-        "SOG": "sog_kn",
-        "COG": "cog_deg",
-        "Name": "name",
-        "Ship type": "ship_type",
-        "Length": "length_m",
-    }
-    west, south, east, north = bbox
-    parts = []
-    for chunk in pd.read_csv(source, usecols=list(cols), chunksize=2_000_000, low_memory=False):
-        c = chunk.rename(columns=cols)
-        c = c[
-            c.transponder.isin(["Class A", "Class B"])
-            & c.mmsi.between(100_000_000, 999_999_999)
-            & c.lon.between(west, east)
-            & c.lat.between(south, north)
-        ]
-        if len(c):
-            t = pd.to_datetime(c.time, format="%d/%m/%Y %H:%M:%S", utc=True)
-            c = c.assign(t=t.astype("int64") / 1e9)
-            parts.append(c[(c.t >= t0) & (c.t <= t1)])
-    ais = pd.concat(parts, ignore_index=True).drop_duplicates(["mmsi", "t", "lon", "lat"])
-    ais.loc[~ais.sog_kn.between(0, 102.2), "sog_kn"] = np.nan
-    ais.loc[~ais.cog_deg.between(0, 359.9), "cog_deg"] = np.nan
-    return ais.sort_values(["mmsi", "t"]).reset_index(drop=True)
+    parts = [
+        danish_ais.filter_rows(chunk, bbox, t0, t1)
+        for chunk in pd.read_csv(
+            source, usecols=list(danish_ais.COLUMNS), chunksize=2_000_000, low_memory=False
+        )
+    ]
+    return danish_ais.finish(parts)
 
 
 def track_positions(ais: pd.DataFrame, frame: Frame, when) -> pd.DataFrame:

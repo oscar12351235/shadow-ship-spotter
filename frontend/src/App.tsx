@@ -14,11 +14,14 @@ import {
 } from "./geo";
 import { MapView, type MapLayers } from "./MapView";
 import type {
+  AisChoice,
   AisResponse,
+  AisSource,
   AisVesselProps,
   BBox,
   DetectionProps,
   DetectionResult,
+  GfwDetectionProps,
   GfwPredictionProps,
   Job,
   PresenceProps,
@@ -28,6 +31,7 @@ import type {
 } from "./types";
 
 type Load<T> = { state: "idle" } | { state: "loading" } | { state: "error"; error: string } | { state: "done"; value: T };
+type GfwCells = GeoJSON.Feature<GeoJSON.Point, GfwDetectionProps>[];
 
 const DEMOS = [
   {
@@ -35,7 +39,17 @@ const DEMOS = [
     bbox: [7.95, 55.3, 8.45, 55.6] as BBox,
     date: "2020-09-28",
   },
-  { label: "Hainan, 18 Mar 2019 (no AIS source)", bbox: [110.2, 18.2, 110.7, 18.6] as BBox, date: "2019-03-18" },
+  { label: "Hainan, 18 Mar 2019 (GFW AIS presence, cell level)", bbox: [110.2, 18.2, 110.7, 18.6] as BBox, date: "2019-03-18" },
+  {
+    label: "Pearl River estuary, 27 Nov 2026 (Sentinel-1D, GFW AIS cell level)",
+    bbox: [113.85, 22.0, 114.25, 22.3] as BBox,
+    date: "2026-11-27",
+  },
+  {
+    label: "North Sea, 24 Nov 2026 (Sentinel-1D, Danish AIS read on demand)",
+    bbox: [7.95, 55.3, 8.45, 55.6] as BBox,
+    date: "2026-11-24",
+  },
 ];
 
 function readUrl() {
@@ -48,6 +62,7 @@ function readUrl() {
     scene: q.get("scene"),
     reveal: q.get("reveal") === "1",
     detection: q.get("detection"),
+    ais: q.get("ais") as AisChoice | null,
   };
 }
 
@@ -73,16 +88,19 @@ export default function App() {
     state: "idle",
   });
   const [sceneId, setSceneId] = useState<string | null>(null);
+  const [sources, setSources] = useState<Load<AisSource[]>>({ state: "idle" });
+  const [aisChoice, setAisChoice] = useState<AisChoice>("none");
   const [ais, setAis] = useState<Load<AisResponse>>({ state: "idle" });
+  const [satellite, setSatellite] = useState<Load<{ s2: GfwCells; s1: GfwCells }>>({ state: "idle" });
   const [presence, setPresence] = useState<Load<GeoJSON.Feature<GeoJSON.Point, PresenceProps>[]>>({ state: "idle" });
   const [job, setJob] = useState<Job | null>(null);
   const [revealError, setRevealError] = useState<string | null>(null);
   const [result, setResult] = useState<DetectionResult | null>(null);
   const [queue, setQueue] = useState<Queue>("budget");
   const [view, setView] = useState<View>("radar");
-  const [show, setShow] = useState({ ais: true, detections: true, gfw: true, presence: false });
+  const [show, setShow] = useState({ ais: true, detections: true, gfw: true, presence: false, s2: true, s1: false });
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const auto = useRef({ scene: url.scene, reveal: url.reveal, started: false });
+  const auto = useRef({ scene: url.scene, reveal: url.reveal, ais: url.ais, started: false });
 
   const area = zone ?? viewport;
   const problem = area ? areaProblem(area) : "Move the map or draw a zone.";
@@ -101,6 +119,7 @@ export default function App() {
     async (searchArea: BBox, day: string) => {
       resetResults();
       setSceneId(null);
+      setSources({ state: "idle" });
       setAis({ state: "idle" });
       setPresence({ state: "idle" });
       setSearch({ state: "loading" });
@@ -128,9 +147,58 @@ export default function App() {
     }
   }, [url, runSearch]);
 
-  // Load the AIS layer for the chosen acquisition.
+  // AIS sources that apply to the chosen acquisition; the best one is preselected.
   useEffect(() => {
     if (!scene || !searched) return;
+    let live = true;
+    setSources({ state: "loading" });
+    api
+      .sources(scene.scene, searched.area)
+      .then((r) => {
+        if (!live) return;
+        setSources({ state: "done", value: r.sources });
+        const wanted = r.sources.find((s) => s.id === auto.current.ais);
+        setAisChoice(auto.current.ais === "none" ? "none" : ((wanted ?? r.sources[0])?.id ?? "none"));
+      })
+      .catch((e) => {
+        if (!live) return;
+        setSources({ state: "error", error: message(e) });
+        setAisChoice("none");
+      });
+    return () => {
+      live = false;
+    };
+  }, [scene, searched]);
+
+  // GFW's own Sentinel-2 and Sentinel-1 detections over the fortnight shown in the day strip.
+  useEffect(() => {
+    if (!searched) return;
+    let live = true;
+    const from = shiftDay(searched.day.date, -7);
+    const to = shiftDay(searched.day.date, 8);
+    setSatellite({ state: "loading" });
+    Promise.all([
+      api.gfwDetections("sentinel2", searched.area, from, to),
+      api.gfwDetections("sar", searched.area, from, to),
+    ])
+      .then(([s2, s1]) => live && setSatellite({ state: "done", value: { s2: s2.features, s1: s1.features } }))
+      .catch((e) => live && setSatellite({ state: "error", error: message(e) }));
+    return () => {
+      live = false;
+    };
+  }, [searched]);
+
+  // Cell-level AIS is the GFW presence layer: show it whenever that source is chosen.
+  useEffect(() => {
+    if (aisChoice === "gfw-presence") setShow((v) => ({ ...v, presence: true }));
+  }, [aisChoice]);
+
+  // Danish AIS positions for the chosen acquisition, when that source is chosen.
+  useEffect(() => {
+    if (!scene || !searched || aisChoice !== "danish") {
+      setAis({ state: "idle" });
+      return;
+    }
     let live = true;
     setAis({ state: "loading" });
     api
@@ -140,7 +208,7 @@ export default function App() {
     return () => {
       live = false;
     };
-  }, [scene, searched]);
+  }, [scene, searched, aisChoice]);
 
   // GFW presence for the acquisition day, only when the layer is switched on.
   useEffect(() => {
@@ -150,21 +218,18 @@ export default function App() {
     api
       .presence(searched.area, day, shiftDay(day, 1))
       .then((fc) => {
-        const hour = scene.start_utc.slice(0, 13).replace("T", " ");
-        // Keep the overpass hour and the hours either side.
-        const near = fc.features.filter((f) => Math.abs(Date.parse(`${f.properties.hour_utc}:00Z`) - Date.parse(`${hour}:00Z`)) <= 3_600_000);
-        setPresence({ state: "done", value: near });
+        // Keep the overpass hour, the hour the cell-level comparison uses.
+        const hour = `${scene.start_utc.slice(0, 13).replace("T", " ")}:00`;
+        setPresence({ state: "done", value: fc.features.filter((f) => f.properties.hour_utc === hour) });
       })
       .catch((e) => setPresence({ state: "error", error: message(e) }));
   }, [show.presence, scene, searched, presence.state]);
-
-  const aisAvailable = ais.state === "done" && ais.value.available;
 
   const reveal = useCallback(async () => {
     if (!scene || !searched) return;
     resetResults();
     try {
-      const submitted = await api.submit(scene.scene, searched.area, aisAvailable ? "danish" : "none");
+      const submitted = await api.submit(scene.scene, searched.area, aisChoice);
       const final = await waitForJob(submitted, setJob);
       if (final.state === "failed" || !final.result_url) {
         setRevealError(final.error ?? "The detection job failed.");
@@ -176,15 +241,15 @@ export default function App() {
     } catch (e) {
       setRevealError(e instanceof ApiError ? e.message : message(e));
     }
-  }, [scene, searched, aisAvailable, url.detection]);
+  }, [scene, searched, aisChoice, url.detection]);
 
-  // Deep link with reveal=1: reveal once the acquisition and its AIS state are known.
+  // Deep link with reveal=1: reveal once the acquisition's AIS sources are known.
   useEffect(() => {
-    if (auto.current.reveal && scene && (ais.state === "done" || ais.state === "error")) {
+    if (auto.current.reveal && scene && (sources.state === "done" || sources.state === "error")) {
       auto.current.reveal = false;
       void reveal();
     }
-  }, [scene, ais.state, reveal]);
+  }, [scene, sources.state, reveal]);
 
   const detections = useMemo(
     () =>
@@ -218,6 +283,17 @@ export default function App() {
     );
   }, [ais, scene, searched]);
   const counts = useMemo(() => countByStatus(detections.map((d) => d.properties), queue), [detections, queue]);
+  const sat = useMemo(() => {
+    const day = searched?.day.date;
+    const all = satellite.state === "done" ? satellite.value : { s2: [], s1: [] };
+    return {
+      s2Days: new Set(all.s2.map((f) => f.properties.date)),
+      s1Days: new Set(all.s1.map((f) => f.properties.date)),
+      s2: all.s2.filter((f) => f.properties.date === day),
+      s1: all.s1.filter((f) => f.properties.date === day),
+    };
+  }, [satellite, searched]);
+  const cellLevel = result?.metadata.ais?.level === "cell";
   const selected = detections.find((d) => d.properties.id === selectedId) ?? null;
   const detailRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -237,11 +313,12 @@ export default function App() {
       detections,
       gfw,
       presence: presence.state === "done" ? presence.value : [],
+      satellite: { s2: sat.s2, s1: sat.s1 },
       queue,
       show,
       selectedId,
     }),
-    [zone, searched, sceneId, aisBefore, aisAfter, detections, gfw, presence, queue, show, selectedId],
+    [zone, searched, sceneId, aisBefore, aisAfter, detections, gfw, presence, sat, queue, show, selectedId],
   );
 
   const startDemo = (d: (typeof DEMOS)[number]) => {
@@ -319,18 +396,25 @@ export default function App() {
                   <button
                     key={d}
                     className={`day ${days.includes(d) ? "has" : ""} ${d === searched.day.date ? "on" : ""}`}
-                    title={`${d}${days.includes(d) ? ": imagery available" : ": no imagery"}`}
+                    title={`${d}: ${days.includes(d) ? "Sentinel-1 radar" : "no Sentinel-1"}${sat.s2Days.has(d) ? "; Sentinel-2 detections (GFW)" : ""}`}
                     onClick={() => {
                       setDate(d);
                       void runSearch(searched.area, d);
                     }}
                   >
                     {d.slice(8)}
+                    {sat.s2Days.has(d) && <span className="dot" aria-hidden />}
                   </button>
                 ))}
               </div>
+              <p className="muted small legend">
+                Outlined: Sentinel-1 radar. <span className="dot inline" aria-hidden /> Sentinel-2 vessel detections (GFW).
+              </p>
               {searched.day.scenes.length === 0 ? (
-                <p className="empty">No imagery available for this date and area. Days with imagery are marked above.</p>
+                <p className="empty">
+                  No Sentinel-1 imagery for this date and area. Days with radar are outlined above
+                  {sat.s2Days.size > 0 ? `; Sentinel-2 detections exist on ${sat.s2Days.size} days of this fortnight.` : "."}
+                </p>
               ) : (
                 <ul className="scenes">
                   {searched.day.scenes.map((s) => (
@@ -355,6 +439,27 @@ export default function App() {
                   ))}
                 </ul>
               )}
+              <div className="satellite">
+                <h3>Other satellite looks (Global Fishing Watch)</h3>
+                {satellite.state === "loading" && <p className="muted small">Loading GFW detections…</p>}
+                {satellite.state === "error" && <p className="muted small">GFW detections unavailable: {satellite.error}</p>}
+                {satellite.state === "done" && (
+                  <>
+                    <label className="toggle">
+                      <input type="checkbox" checked={show.s2} onChange={(e) => setShow({ ...show, s2: e.target.checked })} />
+                      <span className="glyph s2" aria-hidden /> Sentinel-2 optical, this day: {sat.s2.length} cells ({sat.s2Days.size} days
+                      this fortnight)
+                    </label>
+                    <label className="toggle">
+                      <input type="checkbox" checked={show.s1} onChange={(e) => setShow({ ...show, s1: e.target.checked })} />
+                      <span className="glyph s1" aria-hidden /> Sentinel-1, GFW's model, this day: {sat.s1.length} cells ({sat.s1Days.size} days)
+                    </label>
+                    <p className="muted small">
+                      GFW's own detections per 0.01° cell, as context. Filled cells were not matched to AIS by GFW.
+                    </p>
+                  </>
+                )}
+              </div>
             </>
           )}
         </section>
@@ -362,25 +467,50 @@ export default function App() {
         {scene && (
           <section>
             <h2>3. AIS at the overpass</h2>
-            {ais.state === "loading" && <p className="muted">Loading AIS…</p>}
-            {ais.state === "error" && <p className="error">AIS could not be loaded: {ais.error}</p>}
-            {ais.state === "done" &&
+            {sources.state === "loading" && <p className="muted">Checking AIS sources…</p>}
+            {sources.state === "error" && <p className="error">AIS sources could not be checked: {sources.error}</p>}
+            {sources.state === "done" && (
+              <div className="sources" role="radiogroup" aria-label="AIS source">
+                {sources.value.map((s) => (
+                  <label key={s.id} className="source">
+                    <input type="radio" name="ais" checked={aisChoice === s.id} onChange={() => setAisChoice(s.id)} />
+                    <span>
+                      <strong>{s.label}</strong> <span className="tag">{s.level === "position" ? "vessel positions" : "cell level"}</span>
+                      <span className="muted small block">{s.detail}</span>
+                    </span>
+                  </label>
+                ))}
+                <label className="source">
+                  <input type="radio" name="ais" checked={aisChoice === "none"} onChange={() => setAisChoice("none")} />
+                  <span>
+                    <strong>No AIS</strong>
+                    <span className="muted small block">Every detection is "insufficient AIS information".</span>
+                  </span>
+                </label>
+              </div>
+            )}
+            {aisChoice === "danish" && ais.state === "loading" && <p className="muted">Loading AIS…</p>}
+            {aisChoice === "danish" && ais.state === "error" && <p className="error">AIS could not be loaded: {ais.error}</p>}
+            {aisChoice === "danish" && ais.state === "done" &&
               (ais.value.available ? (
                 <p>
-                  <strong>{aisBefore.length}</strong> AIS vessels in the area reported within ±30 min (Danish Maritime
-                  Authority).
+                  <strong>{aisBefore.length}</strong> AIS vessels in the area reported within ±30 min.
                 </p>
               ) : (
-                <p className="empty">No AIS source for this area and time: every detection will be "insufficient AIS information".</p>
+                <p className="muted">{ais.value.message}</p>
               ))}
             <label className="toggle">
               <input type="checkbox" checked={show.presence} onChange={(e) => setShow({ ...show, presence: e.target.checked })} />
-              GFW AIS presence near the overpass hour (context)
+              GFW AIS presence in the overpass hour
             </label>
             {show.presence && presence.state === "loading" && <p className="muted">Loading GFW presence…</p>}
             {show.presence && presence.state === "error" && <p className="error">{presence.error}</p>}
             {show.presence && presence.state === "done" && (
-              <p className="muted">{presence.value.length} hourly 0.01° cells with AIS presence (GFW).</p>
+              <p className="muted">
+                {presence.value.length} hourly 0.01° cells with AIS presence (GFW){presence.value.length === 0 && aisChoice === "gfw-presence"
+                  ? ": detections will be \"insufficient AIS information\" unless AIS is heard within 20 km."
+                  : "."}
+              </p>
             )}
             <button className="reveal" onClick={reveal} disabled={!!working || !!problem || stale}>
               {working ? "Revealing…" : "Reveal hidden vessels"}
@@ -425,8 +555,8 @@ export default function App() {
             <table className="counts">
               <tbody>
                 <tr>
-                  <td>AIS-visible vessels</td>
-                  <td>{aisAfter.length || aisBefore.length}</td>
+                  <td>{cellLevel ? "AIS presence cells, overpass hour" : "AIS-visible vessels"}</td>
+                  <td>{cellLevel ? (result.metadata.ais?.cells_in_area ?? 0) : aisAfter.length || aisBefore.length}</td>
                 </tr>
                 <tr>
                   <td>Radar detections</td>
@@ -443,6 +573,15 @@ export default function App() {
                 ))}
               </tbody>
             </table>
+            {cellLevel && (
+              <p className="note">
+                AIS compared at cell level (GFW hourly presence). <strong>Matched</strong>: an AIS-transmitting vessel was in the
+                same 0.01° cell that hour, not necessarily this one. <strong>Unmatched</strong>: none within{" "}
+                {result.metadata.ais?.match_radius_m} m that hour, with AIS heard within 20 km. Checked against vessel-level
+                matching in the North Sea on two dates: 108 of 113 AIS-matched detections were cell-matched, and 5 of 211
+                cell-unmatched detections had an AIS match.
+              </p>
+            )}
             <div className="row" role="radiogroup" aria-label="Queue">
               <label>
                 <input type="radio" checked={queue === "budget"} onChange={() => setQueue("budget")} /> Budget queue
@@ -456,10 +595,18 @@ export default function App() {
                 <input type="checkbox" checked={show.detections} onChange={(e) => setShow({ ...show, detections: e.target.checked })} />
                 Radar detections
               </label>
-              <label className="toggle">
-                <input type="checkbox" checked={show.ais} onChange={(e) => setShow({ ...show, ais: e.target.checked })} />
-                <span className="glyph ais" aria-hidden /> AIS vessels
-              </label>
+              {(aisAfter.length > 0 || aisBefore.length > 0) && (
+                <label className="toggle">
+                  <input type="checkbox" checked={show.ais} onChange={(e) => setShow({ ...show, ais: e.target.checked })} />
+                  <span className="glyph ais" aria-hidden /> AIS vessels
+                </label>
+              )}
+              {cellLevel && (
+                <label className="toggle">
+                  <input type="checkbox" checked={show.presence} onChange={(e) => setShow({ ...show, presence: e.target.checked })} />
+                  <span className="glyph s2" aria-hidden /> GFW AIS presence cells, overpass hour
+                </label>
+              )}
               {gfw.length > 0 && (
                 <label className="toggle">
                   <input type="checkbox" checked={show.gfw} onChange={(e) => setShow({ ...show, gfw: e.target.checked })} />
@@ -507,6 +654,12 @@ export default function App() {
                   <dd>
                     MMSI {selected.properties.ais_mmsi} at {selected.properties.ais_distance_m} m
                   </dd>
+                </>
+              )}
+              {selected.properties.match_level === "cell" && selected.properties.ais_distance_m != null && (
+                <>
+                  <dt>Nearest AIS cell</dt>
+                  <dd>{Math.round(selected.properties.ais_distance_m)} m (GFW presence, overpass hour)</dd>
                 </>
               )}
               <dt>Result</dt>

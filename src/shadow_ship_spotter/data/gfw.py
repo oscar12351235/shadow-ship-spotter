@@ -158,6 +158,56 @@ def presence(bbox: tuple[float, float, float, float], start: str, end: str) -> l
     ]
 
 
+DETECTION_DATASETS = {
+    "sar": ("public-global-sar-presence:latest", "Sentinel-1 radar, GFW model"),
+    "sentinel2": ("public-global-sentinel2-presence:latest", "Sentinel-2 optical, GFW model"),
+}
+
+
+def detections(
+    kind: str, bbox: tuple[float, float, float, float], start: str, end: str
+) -> list[dict]:
+    """GFW's own satellite vessel detections per day in 0.01-degree cells.
+
+    A cell with a flag was matched to an AIS vessel by GFW; an empty flag means unmatched. On
+    2026-12-01 Sentinel-1 radar detections answered from 2017 to recent weeks (near Hainan in
+    October 2025: 270 cell-days, 62 matched), and Sentinel-2 optical detections answered too.
+    """
+    if kind not in DETECTION_DATASETS:
+        raise ValueError(f"unknown GFW detection layer {kind}")
+    dataset, sensor = DETECTION_DATASETS[kind]
+    page = _call(
+        "/4wings/report",
+        {
+            "spatial-resolution": "HIGH",
+            "temporal-resolution": "DAILY",
+            "group-by": "FLAG",
+            "datasets[0]": dataset,
+            "date-range": f"{start},{end}",
+            "format": "JSON",
+        },
+        {"geojson": polygon(bbox)},
+    )
+    entries = page.get("entries") or [{}]
+    rows = next(iter(entries[0].values()), None) or []
+    return [
+        dict(
+            type="Feature",
+            geometry=dict(type="Point", coordinates=[r["lon"], r["lat"]]),
+            properties=dict(
+                kind="gfw_detection",
+                sensor=sensor,
+                date=r.get("date"),
+                detections=r.get("detections"),
+                matched_to_ais=bool(r.get("flag")),
+                flag=r.get("flag") or None,
+            ),
+        )
+        for r in rows
+        if "lon" in r and "lat" in r
+    ]
+
+
 def presence_status() -> dict:
     """Whether GFW's gridded AIS presence answers now (used later as reception evidence)."""
     try:

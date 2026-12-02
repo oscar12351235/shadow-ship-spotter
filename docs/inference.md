@@ -18,6 +18,7 @@ uv run --locked --extra ml python run.py --online detect \
 4. **Find and score peaks.** It runs the coastal peak search and the frozen ranker, and keeps the high-recall queue inside the box. The default ranker is the [chip ranker](chip_ranker.md), with v3 as the fallback. Each detection records whether it is also in the budget queue.
 5. **Assign statuses.**
    - **With `--ais`:** AIS is interpolated to each row's imaging time, moved by the predicted radar offset of moving ships, and matched within 300 m. See the [North Sea reveal](north_sea_reveal.md).
+   - **With GFW hourly presence** (the API's `gfw-presence` source, or the `presence` argument): a cell-level comparison. A detection within the 0.01° cell's half-diagonal plus 350 m of a cell with AIS presence in the overpass hour is `matched` at cell level; with none that close but presence within 20 km it is `unmatched`; otherwise `insufficient`. Each detection carries `match_level: "cell"`. See [AIS and satellite sources](ais_and_satellite_sources.md) for the check against position-level matching.
    - **Without AIS:** every detection is `insufficient`, because nothing shows reception.
    - **Fixed structures:** for 2017–2021 scenes, unmatched detections within 150 m of GFW's offshore infrastructure become `fixed_structure`.
 6. **Add GFW's predictions.** Where the local South China Sea extract has the scene, GFW's published predictions are added as a separate, labelled layer.
@@ -32,7 +33,7 @@ The AIS input is provider-neutral. It is a CSV or Parquet file with these column
 | `sog_kn`, `cog_deg` | no | Speed over ground (knots) and course over ground (degrees) |
 | `name`, `ship_type`, `transponder`, `length_m` | no | Vessel details shown on the map |
 
-A GFW API or any other source only needs a converter to this table.
+A GFW API or any other source only needs a converter to this table. The backend writes Danish AIS read on demand in this form, with a JSON receipt beside it (archive URL, ETag, member, CRC32, bytes read); `metadata.ais.provenance` carries that receipt.
 
 ## Output contract (`schema: "sss-detections/1"`)
 
@@ -40,7 +41,7 @@ A GeoJSON `FeatureCollection` of points. Every feature's `properties.kind` says 
 
 | `kind` | Properties |
 |---|---|
-| `detection` | `id`, `queue` (`budget` or `high_recall`), `rank`, `score`, `radar_contrast`, `imaged_utc`, `status` (`matched`, `unmatched`, `fixed_structure`, `insufficient`), `status_reason`, `ais_mmsi`, `ais_distance_m`, `chip_png_base64` (VV patch, 480 m across, 48 × 48 px) |
+| `detection` | `id`, `queue` (`budget` or `high_recall`), `rank`, `score`, `radar_contrast`, `imaged_utc`, `status` (`matched`, `unmatched`, `fixed_structure`, `insufficient`), `status_reason`, `ais_mmsi`, `ais_distance_m`, `match_level` (`position`, `cell` or null), `chip_png_base64` (VV patch, 480 m across, 48 × 48 px) |
 | `ais_vessel` | `mmsi`, `name`, `ship_type`, `sog_kn`, `cog_deg`, `position` (`interpolated`, `dead_reckoned`, `stale`), `report_gap_s`, `detected` |
 | `gfw_prediction` | `gfw_category` (GFW's own AIS matching), `gfw_length_m`, `our_detection_within_200m` |
 
@@ -50,7 +51,9 @@ The top-level `metadata` object holds:
 - **Acquisition:** `scene`, `acquisition_utc`, and `window` with `searched_water_km2_in_window`.
 - **Model:** `model`, with its name, file, sha256 and both frozen cutoffs.
 - **Provenance:** `inputs`, with the window file digests, WorldCover tiles, geoid and whether the infrastructure layer was used.
-- **Comparison layers:** `ais` (source file and digest, counts, gate) and `gfw_reference` (counts by GFW category).
+- **Comparison layers:** `ais` and `gfw_reference` (counts by GFW category).
+  - `ais` for position-level AIS gives the source file and digest, its provenance, counts and gate.
+  - `ais` for cell level gives `level: "cell"`, the source, `cells_in_area` (presence cells in the box in the overpass hour), `cells_with_margin` (including the 0.2° margin used for reception) and `match_radius_m`.
 - **Counts:** `counts`, per status.
 - **Radar image:** `radar_overlay` (when requested). It gives the bounds, pixel size, band and dB range of the PNG written next to the result.
 - **`caution`:** the text the map must show beside unmatched detections.

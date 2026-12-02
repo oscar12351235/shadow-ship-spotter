@@ -36,10 +36,22 @@ export interface AisPosition {
 
 export interface AisResponse {
   available: boolean;
+  fetch_on_reveal?: boolean;
   source: string;
   reports?: number;
   positions: AisPosition[];
   message?: string;
+}
+
+export type AisSourceId = "danish" | "gfw-presence";
+export type AisChoice = AisSourceId | "none";
+
+export interface AisSource {
+  id: AisSourceId;
+  label: string;
+  level: "position" | "cell";
+  ready: boolean;
+  detail: string;
 }
 
 export type JobState = "queued" | "running" | "done" | "failed";
@@ -71,6 +83,7 @@ export interface DetectionProps {
   status_reason: string;
   ais_mmsi: number | null;
   ais_distance_m: number | null;
+  match_level?: "position" | "cell" | null;
   chip_png_base64?: string;
 }
 
@@ -106,7 +119,15 @@ export interface ResultMetadata {
   caution: string;
   state: "complete" | "partial_coverage" | "no_imagery";
   model?: { name: string; file: string; sha256: string };
-  ais?: { source: string; vessels_positioned: number; gate_m: number } | null;
+  ais?: {
+    source: string;
+    level?: "cell";
+    vessels_positioned?: number;
+    gate_m?: number;
+    cells_in_area?: number;
+    cells_with_margin?: number;
+    match_radius_m?: number;
+  } | null;
   gfw_reference?: {
     source: string;
     predictions: number;
@@ -130,6 +151,17 @@ export interface DetectionResult {
   type: "FeatureCollection";
   features: GeoJSON.Feature<GeoJSON.Point, FeatureProps>[];
   metadata: ResultMetadata;
+}
+
+export type GfwSensor = "sar" | "sentinel2";
+
+export interface GfwDetectionProps {
+  kind: "gfw_detection";
+  sensor: string;
+  date: string;
+  detections: number;
+  matched_to_ais: boolean;
+  flag: string | null;
 }
 
 export interface PresenceProps {

@@ -16,7 +16,15 @@ SCENE = "S1B_IW_GRDH_1SDV_20190318T104813_20190318T104842_015408_01CDA6_F3BE"
 
 
 def fake_detect(
-    data, scene, bbox, ais=None, online=False, with_chips=True, progress=None, radar_png=None
+    data,
+    scene,
+    bbox,
+    ais=None,
+    online=False,
+    with_chips=True,
+    progress=None,
+    radar_png=None,
+    presence=None,
 ):
     for stage in ("resolving product", "scoring candidates"):
         progress(stage)
@@ -246,3 +254,38 @@ def test_root_serves_the_built_map_or_explains_how(tmp_path):
     )
     body = without.get("/").json()
     assert "npm run build" in body["build_the_map"] and body["api_reference"] == "/docs"
+
+
+def test_ais_sources_offer_danish_on_demand_and_gfw_presence(tmp_path, monkeypatch):
+    from shadow_ship_spotter import config
+
+    north_sea = "S1A_IW_GRDH_1SDV_20200928T171800_20200928T171825_034557_04058C_8FBC"
+    monkeypatch.setattr(config, "get_secret", lambda name: "token")
+    offline = api.ais_sources(tmp_path, north_sea, (7.95, 55.3, 8.45, 55.6), online=False)
+    assert [s["id"] for s in offline] == ["gfw-presence"]
+    online = api.ais_sources(tmp_path, north_sea, (7.95, 55.3, 8.45, 55.6), online=True)
+    assert [s["id"] for s in online] == ["danish", "gfw-presence"]
+    assert online[0]["level"] == "position" and online[0]["ready"] is False
+    assert online[1]["level"] == "cell"
+    hainan = api.ais_sources(tmp_path, SCENE, (110.2, 18.2, 110.7, 18.6), online=True)
+    assert [s["id"] for s in hainan] == ["gfw-presence"]
+    monkeypatch.setattr(config, "get_secret", lambda name: None)
+    assert api.ais_sources(tmp_path, SCENE, (110.2, 18.2, 110.7, 18.6), online=True) == []
+
+
+def test_sources_and_gfw_detection_endpoints(client, monkeypatch):
+    r = client.get(f"/api/ais/sources?scene={SCENE}&bbox=110.2,18.2,110.7,18.6")
+    assert r.status_code == 200 and r.json()["scene"] == SCENE
+    feature = dict(
+        type="Feature",
+        geometry=dict(type="Point", coordinates=[114.2, 10.1]),
+        properties=dict(kind="gfw_detection", matched_to_ais=False),
+    )
+    monkeypatch.setattr(gfw, "detections", lambda kind, box, start, end: [feature])
+    q = "bbox=114,10,115,11&start=2026-10-01&end=2026-10-31"
+    r = client.get(f"/api/context/gfw-detections?kind=sentinel2&{q}")
+    assert r.status_code == 200 and r.json()["features"] == [feature]
+    assert "Sentinel-2" in r.json()["metadata"]["source"]
+    assert client.get(f"/api/context/gfw-detections?kind=viirs&{q}").status_code == 422
+    long = "bbox=114,10,115,11&start=2026-08-01&end=2026-10-31"
+    assert client.get(f"/api/context/gfw-detections?kind=sar&{long}").status_code == 422

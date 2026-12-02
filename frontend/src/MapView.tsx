@@ -7,6 +7,7 @@ import type {
   AisVesselProps,
   BBox,
   DetectionProps,
+  GfwDetectionProps,
   GfwPredictionProps,
   PresenceProps,
   Queue,
@@ -22,8 +23,10 @@ export interface MapLayers {
   detections: GeoJSON.Feature<GeoJSON.Point, DetectionProps>[];
   gfw: GeoJSON.Feature<GeoJSON.Point, GfwPredictionProps>[];
   presence: GeoJSON.Feature<GeoJSON.Point, PresenceProps>[];
+  // GFW's own detections on the chosen day, per 0.01° cell: Sentinel-2 optical and Sentinel-1.
+  satellite: { s2: GeoJSON.Feature<GeoJSON.Point, GfwDetectionProps>[]; s1: GeoJSON.Feature<GeoJSON.Point, GfwDetectionProps>[] };
   queue: Queue;
-  show: { ais: boolean; detections: boolean; gfw: boolean; presence: boolean };
+  show: { ais: boolean; detections: boolean; gfw: boolean; presence: boolean; s2: boolean; s1: boolean };
   selectedId: string | null;
 }
 
@@ -71,7 +74,7 @@ export function MapView({
       maxZoom: 17,
       attribution: "&copy; OpenStreetMap contributors",
     }).addTo(m);
-    for (const name of ["footprints", "zone", "presence", "gfw", "ais", "detections", "draft"]) {
+    for (const name of ["footprints", "zone", "presence", "satellite", "gfw", "ais", "detections", "draft"]) {
       groups.current[name] = L.layerGroup().addTo(m);
     }
     const report = () => callbacks.current.onViewport(boundsToBBox(m.getBounds()));
@@ -160,7 +163,7 @@ export function MapView({
   useEffect(() => {
     const g = groups.current;
     if (!map.current) return;
-    for (const name of ["footprints", "zone", "presence", "gfw", "ais", "detections"]) g[name].clearLayers();
+    for (const name of ["footprints", "zone", "presence", "satellite", "gfw", "ais", "detections"]) g[name].clearLayers();
 
     for (const f of layers.footprints) {
       L.geoJSON(f.geometry as GeoJSON.GeoJsonObject, {
@@ -205,6 +208,32 @@ export function MapView({
           .addTo(g.presence);
       }
     }
+    const cells = (features: GeoJSON.Feature<GeoJSON.Point, GfwDetectionProps>[], dashed: boolean, name: string) => {
+      for (const f of features) {
+        const [lon, lat] = f.geometry.coordinates;
+        const p = f.properties;
+        L.rectangle(
+          [
+            [lat - 0.005, lon - 0.005],
+            [lat + 0.005, lon + 0.005],
+          ],
+          {
+            color: "#6250d6",
+            weight: 2,
+            dashArray: dashed ? "3 3" : undefined,
+            fill: !p.matched_to_ais,
+            fillOpacity: 0.45,
+          },
+        )
+          .bindTooltip(
+            `${name}, ${p.date} · ${p.detections} detection(s) · ` +
+              (p.matched_to_ais ? `matched to AIS by GFW${p.flag ? ` (${p.flag})` : ""}` : "not matched to AIS by GFW"),
+          )
+          .addTo(g.satellite);
+      }
+    };
+    if (layers.show.s2) cells(layers.satellite.s2, false, "GFW Sentinel-2 optical detection");
+    if (layers.show.s1) cells(layers.satellite.s1, true, "GFW Sentinel-1 radar detection");
     if (layers.show.gfw) {
       for (const f of layers.gfw) {
         const [lon, lat] = f.geometry.coordinates;
