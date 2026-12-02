@@ -1,0 +1,271 @@
+% Client deck (Part II, sales team): the client's problem, the product, its value and limits.
+% No equations, as the brief requires. Build: tectonic -X compile sales.tex
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{beamerthemesss}
+\graphicspath{{figures/}{../../docs/figures/}}
+\renewcommand{\deckname}{Shadow Ship Spotter \textperiodcentered{} Client presentation}
+\title{Shadow Ship Spotter}
+
+\begin{document}
+
+% ================================================================== 1 title
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+\bleedright[0.5]{\paperheight}{hero_northsea.png}
+\begin{tikzpicture}[remember picture,overlay]
+\node[anchor=north west,text width=6.6cm,inner sep=0,align=left] at ($(current page.north west)+(0.95cm,-1.35cm)$) {%
+  {\fontsize{6}{7.2}\selectfont\bfseries\color{teal}\addfontfeatures{LetterSpace=8}CLIENT PRESENTATION\par}
+  \vspace{8pt}
+  {\serif\fontsize{26}{29}\selectfont\color{navy}Shadow Ship Spotter\par}
+  \vspace{8pt}
+  {\fontsize{10}{13}\selectfont\color{ink}\hyphenpenalty=10000 Satellite radar detection of vessels that do not report their position\par}
+  \vspace{30pt}
+  {\fontsize{7.8}{10.2}\selectfont\color{ink}Oscar Bonnet \textperiodcentered{} Clément Mattatia \textperiodcentered{} Paul Ebinger\\ David Kerz \textperiodcentered{} Yoel Neddam\par}
+  \vspace{6pt}
+  {\fontsize{6.8}{8.6}\selectfont\color{muted}Introduction to Machine Learning\\ MSc in Financial Engineering, EDHEC Business School\\ December 2026\par}};
+\node[anchor=south east,text width=6.6cm,align=right,inner sep=0,font=\fontsize{5.2}{6.4}\selectfont,text=white!78!black]
+  at ($(current page.south east)+(-0.3cm,0.28cm)$)
+  {Sentinel-1 radar, North Sea near Esbjerg, 28 September 2020.\\ Contacts coloured by whether the ship reported its position.};
+\end{tikzpicture}
+\end{frame}}
+
+% ================================================================== 2 context
+\section{The client's problem}
+\begin{frame}{Most industrial fishing vessels are not publicly tracked}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.5\textwidth}
+\vspace{6pt}
+\bignum{72--76\%}{of the world's industrial fishing vessels are not publicly tracked, according to five years of Sentinel-1 and Sentinel-2 imagery (Paolo et al., \textit{Nature}, 2024).}
+\vspace{14pt}
+\bignum{US\$10--23.5 bn}{lost each year to illegal, unreported and unregulated fishing (Agnew et al., \textit{PLoS ONE}, 2009).}
+\vspace{14pt}
+{\fontsize{8}{10.2}\selectfont Vessels broadcast their identity and position through AIS. Carriage is mandatory only for some vessel classes, transponders can be switched off, and reception is uneven.\par}
+\end{column}
+\begin{column}{0.44\textwidth}
+\vspace{6pt}
+\lbl{Fisheries authorities and coast guards}\par\vspace{2pt}
+Where to send analysts, aircraft and patrol vessels, with a fixed review capacity.
+
+\vspace{10pt}
+\lbl{Marine insurers}\par\vspace{2pt}
+Exposure to vessels whose activity cannot be verified from what they report.
+
+\vspace{10pt}
+\lbl{Banks: trade finance and sanctions compliance}\par\vspace{2pt}
+Which areas, periods and voyages warrant enhanced due diligence.
+
+\vspace{10pt}
+{\color{muted}The common decision: which radar contacts deserve an analyst's attention first.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 3 the difficulty
+\begin{frame}{Radar produces far more contacts than analysts can review}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.46\textwidth}
+\centering
+\includegraphics[width=0.88\linewidth]{s_pingtan.png}
+\capt{Haitan Strait, 24 November 2026: \ring{ochre} contacts that reappear on other passes (fish farms, structures), \ring{accent} no reported position, \ring{ocean} reporting ships.}
+\end{column}
+\begin{column}{0.5\textwidth}
+\vspace{4pt}
+Sentinel-1 radar images coastal seas every few days, free of charge, by day and night and through cloud. Ships appear as bright points; so do waves, rocks, platforms, wind turbines and fish farms.
+
+\vspace{10pt}
+\bignum{$\approx$30,000}{bright points in a single 60\,$\times$\,60\,km image. An analyst can check a few dozen.}
+\vspace{10pt}
+\bignum[stone!75!black]{4,000 alerts}{needed by today's brightness rule to find 85\% of the ships in a 50\,$\times$\,50\,km zone.}
+\vspace{8pt}
+{\color{muted}With too many alerts, real ships are missed or the review is abandoned.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 4 product
+\section{The product}
+\begin{frame}{Zone, image, ranked contacts and AIS status in one view}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.66\textwidth}
+\begin{tikzpicture}
+\node[inner sep=0,anchor=south west] (img) at (0,0) {\includegraphics[width=\linewidth]{map_app_radar.png}};
+\begin{scope}[x={(img.south east)},y={(img.north west)}]
+\draw[hair,line width=0.4pt] (0,0) rectangle (1,1);
+\foreach \n/\x/\y in {1/0.733/0.84, 2/0.40/0.55, 3/0.733/0.22}
+  \node[circle,fill=accent,text=white,inner sep=1.2pt,font=\fontsize{7}{7}\selectfont\bfseries,minimum size=11pt] at (\x,\y) {\n};
+\end{scope}
+\end{tikzpicture}
+\capt{The application on a North Sea image, radar view.}
+\end{column}
+\begin{column}{0.31\textwidth}
+\vspace{2pt}
+\begin{enumerate}
+\setlength{\itemsep}{7pt}
+\item[\textcolor{accent}{\textbf{1}}] \textbf{Choose a zone and a date.} The map shows in advance where radar images and ship reports exist.
+\item[\textcolor{accent}{\textbf{2}}] \textbf{Review ranked contacts.} A machine-learning model puts ships first, within the client's review budget.
+\item[\textcolor{accent}{\textbf{3}}] \textbf{Read the AIS status.} Reporting, not reporting although reception was possible, fixed structure, or not enough information.
+\end{enumerate}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 5 value
+\section{Value for the client}
+\begin{frame}{The same ships for a fraction of the review effort}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.6\textwidth}
+\includegraphics[width=0.96\linewidth]{s_tradeoff_sales.pdf}
+\capt{Tested once on 131 radar images never used while building the product: 11,751 ships checked by analysts, three regions.}
+\end{column}
+\begin{column}{0.36\textwidth}
+\vspace{2pt}
+\bignum{6.7\texttimes{} \textnormal{\fontsize{10}{12}\selectfont fewer alerts}}{to find 85\% of the ships: about 600 instead of 4,000 on a 50\,$\times$\,50\,km zone (95\% interval: 5.0 to 8.7 times).}
+\vspace{10pt}
+\bignum{61\% \textnormal{\fontsize{10}{12}\selectfont against 25\%}}{of the ships found with the same budget of 125 alerts per zone (95\% interval: 57--66\%).}
+\vspace{10pt}
+{\fontsize{7.6}{9.6}\selectfont\color{muted}Illustration, at an assumed 30 seconds per alert: about 5 hours of analyst time instead of 33 hours per zone and image to reach 85\% of the ships.\par}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 6 AIS comparison
+\section{Evidence on real passes}
+\begin{frame}{Every contact is compared with the positions ships report}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.46\textwidth}
+\centering
+\includegraphics[height=6.05cm]{s_northsea.png}
+\end{column}
+\begin{column}{0.5\textwidth}
+\vspace{2pt}
+\lbl{North Sea near Esbjerg, 28 September 2020}\par\vspace{5pt}
+{\fontsize{8.4}{10.7}\selectfont 85 contacts in the review queue:\par}
+\vspace{4pt}
+{\fontsize{8.4}{12}\selectfont
+\begin{tabular}{@{}r@{\enspace}l@{}}
+\ring{ocean}\;\textbf{47} & match a position reported by a ship\\
+\ring{accent}\;\textbf{35} & no reported position, although AIS was received nearby\\
+\ring{ochre}\;\textbf{1} & fixed structure\\
+\ring{stone}\;\textbf{2} & not enough AIS information to decide\\
+\end{tabular}\par}
+\vspace{10pt}
+Reported positions are moved to the exact second at which the radar imaged each ship, and corrected for the shift that a ship's motion causes in a radar image. On moving ships this reduced the position error from 286\,m to 24\,m, so that a match or a gap can be trusted.
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 7 context of gaps
+\begin{frame}{Unmatched contacts are reported with their local context}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.37\textwidth}
+\centering
+\includegraphics[width=\linewidth]{s_pass_time.pdf}
+\capt{Ships detected by Global Fishing Watch east of Pingtan Island, Sep--Nov 2026, that matched a reported position, by time of the satellite pass.}
+\end{column}
+\begin{column}{0.58\textwidth}
+\vspace{2pt}
+Off Pingtan Island, an independent detector (Global Fishing Watch) matched 56\% of the ships it saw on evening passes and none on early-morning passes. A low match rate alone therefore says little about wrongdoing.
+
+\vspace{9pt}
+\lbl{For every zone, the product reports}\par\vspace{3pt}
+\begin{itemize}
+\item the share of ships that normally report their position at that place and hour;
+\item contacts that reappear at the same place on other passes, labelled as structures: 55\% of the queue off Pingtan, against 1\% by chance;
+\item whether an independent satellite system detected the same ship.
+\end{itemize}
+\vspace{6pt}
+{\color{navy}An unmatched contact is a lead for review, not proof of illegal activity.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 8 planning
+\section{Operations}
+\begin{frame}{Planning: where and when the radar satellites observe}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.34\textwidth}
+\centering
+\includegraphics[height=5.5cm]{s_scs_revisit.pdf}
+\end{column}
+\begin{column}{0.63\textwidth}
+\includegraphics[width=0.8\linewidth]{map_app_planning.png}\par
+\vspace{3pt}
+{\fontsize{7.6}{9.4}\selectfont Coastal South China Sea: up to 30 image days in two months; open sea: none. The planning view shows image days, footprints and ship-report coverage before a zone is chosen; every observation can be exported for audit.\par}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 9 positioning
+\section{Positioning}
+\begin{frame}{Positioning relative to existing services}
+\vspace{4pt}
+{\fontsize{7.6}{9.4}\selectfont
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \thead{Primary use} & \thead{Comparison with AIS} & \thead{Published evidence}\\
+\midrule
+Global Fishing Watch & Public global maps of fishing, vessels and offshore infrastructure & Probabilistic matching with a model of AIS detection & Peer-reviewed (\textit{Nature}, 2024); global coverage, vessel length and type\\
+Skylight & Operational platform for maritime authorities & Nearest report within 1,500\,m, re-checked over 10 days & Described by the provider; performance not published\\
+xView3 winning models & Research code for detection on radar images & Not part of the task & Public benchmark; best detection score\\
+\textbf{\color{navy}Shadow Ship Spotter} & Analyst queue for a chosen zone and date, sized to a review budget & Position at the second of imaging, motion-corrected; states when AIS reception was demonstrated & One frozen test on 131 unseen images, with 95\% intervals; open code\\
+\bottomrule
+\end{tabularx}}
+
+\vspace{10pt}
+{\fontsize{8}{10.2}\selectfont Global Fishing Watch remains the reference for global detection, vessel length and type. Shadow Ship Spotter is designed for a client's own zones and review capacity, and for an explicit, auditable comparison with reported positions.\par}
+\capt{Capabilities, not accuracy, are compared: the evaluations use different data and metrics. Sources consulted on 2 December 2026.}
+\end{frame}
+
+% ================================================================== 10 limits
+\section{Performance and limits}
+\begin{frame}{Performance and limits of the current version}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.47\textwidth}
+\lbl{Measured on unseen images}\par\vspace{4pt}
+\begin{itemize}
+\item About 6 in 10 ships within a tight review budget (59\%), and 86\% with the deeper queue.
+\item At the same budget: 79\% in West Africa, 65\% in the Mediterranean, 52\% in the North Sea.
+\item Every contact carries its status and the evidence behind it, and can be exported.
+\end{itemize}
+\end{column}
+\begin{column}{0.47\textwidth}
+\lbl{Limits}\par\vspace{4pt}
+\begin{itemize}
+\item A ship without a reported position is a lead, not proof: it may be small, out of AIS range, or a false alarm.
+\item On unfamiliar coasts, such as Chinese fish farms, false alarms are more frequent.
+\item Sentinel-1 does not image the open South China Sea.
+\item The product identifies neither the ship nor its length or type.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 11 proposal
+\section{Proposal}
+\begin{frame}{A three-month pilot on the client's waters}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.47\textwidth}
+\lbl{The client receives}\par\vspace{4pt}
+\begin{itemize}
+\item The application and its exports, run on the client's zones and dates.
+\item Each month, a ranked list of contacts without a reported position, with the evidence for each.
+\item A hit rate measured on the client's own waters and checked by its analysts.
+\end{itemize}
+\end{column}
+\begin{column}{0.47\textwidth}
+\lbl{Requirements}\par\vspace{4pt}
+\begin{itemize}
+\item A few hundred contacts reviewed by the client's analysts, to adapt the model to its coasts.
+\item Access to licensed historical AIS data for the region.
+\item Optionally, optical imagery where radar satellites do not observe.
+\end{itemize}
+\end{column}
+\end{columns}
+\vspace{22pt}
+\begin{tcolorbox}[enhanced,frame hidden,colback=wash,borderline west={1.2pt}{0pt}{navy},arc=0pt,left=8pt,right=8pt,top=5pt,bottom=5pt]
+{\serif\fontsize{11}{14}\selectfont\color{navy}With the same review budget, an analyst team finds about 2.4 times as many ships, and knows which missing positions are unusual for the place and hour.\par}
+\end{tcolorbox}
+\end{frame}
+
+\end{document}

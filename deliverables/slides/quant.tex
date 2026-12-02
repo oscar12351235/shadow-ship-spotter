@@ -1,0 +1,484 @@
+% Quantitative deck (Part II, quant team): data, methods, evaluation, limitations.
+% Build: tectonic -X compile quant.tex   (or python deliverables/build.py slides)
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{beamerthemesss}
+\graphicspath{{figures/}{../../docs/figures/}}
+\renewcommand{\deckname}{Shadow Ship Spotter \textperiodcentered{} Quantitative review}
+\title{Learned ranking of Sentinel-1 vessel candidates and motion-corrected AIS correlation}
+
+\begin{document}
+
+% ================================================================== 1 title
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+\bleedright[0.58]{\paperheight}{hero_northsea.png}
+\begin{tikzpicture}[remember picture,overlay]
+\node[anchor=north west,text width=7.6cm,inner sep=0,align=left] at ($(current page.north west)+(0.95cm,-1.15cm)$) {%
+  {\fontsize{6}{7.2}\selectfont\bfseries\color{teal}\addfontfeatures{LetterSpace=8}QUANTITATIVE REVIEW\par}
+  \vspace{8pt}
+  {\serif\fontsize{17}{21}\selectfont\color{navy}\hyphenpenalty=10000 Learned ranking of \mbox{Sentinel-1} vessel candidates and \mbox{motion-corrected} AIS correlation\par}
+  \vspace{9pt}
+  {\fontsize{8.6}{11}\selectfont\color{ink}Data, methods, evaluation and limitations of Shadow Ship Spotter\par}
+  \vspace{26pt}
+  {\fontsize{7.8}{10.2}\selectfont\color{ink}Oscar Bonnet \textperiodcentered{} Clément Mattatia \textperiodcentered{} Paul Ebinger\\ David Kerz \textperiodcentered{} Yoel Neddam\par}
+  \vspace{6pt}
+  {\fontsize{6.8}{8.6}\selectfont\color{muted}Introduction to Machine Learning, MSc in Financial Engineering\\ EDHEC Business School, December 2026\par}};
+\node[anchor=south east,text width=6.2cm,align=right,inner sep=0,font=\fontsize{5.2}{6.4}\selectfont,text=white!78!black]
+  at ($(current page.south east)+(-0.3cm,0.28cm)$)
+  {Sentinel-1A VV backscatter near Esbjerg, 28 September 2020; budget-queue detections coloured by AIS status};
+\end{tikzpicture}
+\end{frame}}
+
+% ================================================================== 2 problem
+\section{Research problem}
+\begin{frame}{A radar scene holds hundreds of bright maxima per vessel}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.46\textwidth}
+Synthetic aperture radar observes the sea through cloud and darkness; metal hulls appear as bright point scatterers. So do waves, rocks, platforms, turbines and aquaculture, and far more often.
+
+\vspace{9pt}
+\bignum{370 \textnormal{\fontsize{10}{12}\selectfont candidates per vessel}}{4.34 million local radar maxima for 11,751 reviewed vessels in the 131 test acquisitions (364,914\,km$^2$ of searched sea).}
+
+\vspace{9pt}
+The decision supported: which contacts an analyst reviews first under a fixed capacity, and which of them lack a reported AIS position. Benchmark: the contrast rule of threshold (CFAR-type) detectors.
+\end{column}
+\begin{column}{0.5\textwidth}
+\centering
+\includegraphics[height=5.35cm]{s_northsea.png}
+\capt{Sentinel-1A, 28 Sep 2020, VV ($-25$ to 0\,dB): budget queue, \ring{ocean} matched, \ring{accent} unmatched, \ring{ochre} fixed, \ring{stone} insufficient; crosses, AIS at imaging time.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 3 data
+\section{Data and experimental design}
+\begin{frame}{Reviewed labels on the satellite product used in deployment}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.33\textwidth}
+\centering
+\includegraphics[height=5.3cm]{s_training_sites.pdf}
+\end{column}
+\begin{column}{0.64\textwidth}
+\lbl{Labels and imagery}\par\vspace{2pt}
+xView3-SAR analyst-reviewed labels, re-gridded by SARFish onto the identical ESA GRD products read from Planetary Computer, the product used in deployment.
+
+\vspace{5pt}
+{\fontsize{7.8}{9.6}\selectfont
+\begin{tabularx}{\linewidth}{@{}Xrrl@{}}
+\toprule
+\thead{Partition} & \thead{Acquisitions} & \thead{Reviewed vessels} & \thead{Use}\\
+\midrule
+Training & 29 & 2,281 & model fitting\\
+Validation & 8 & 666 & every modelling choice\\
+Development test & 8 & 766 & one second look\\
+Final test & 131 & 11,751 & scored once, frozen models\\
+\bottomrule
+\end{tabularx}}
+
+\vspace{2pt}
+\begin{eqpanel}[Preparation]
+$\sigma^0(p)=\mathrm{DN}(p)^2/A_\sigma(p)^2$ \hfill calibration, thermal noise retained\\[2pt]
+$\Delta_{\mathrm{gr}}=(z-N)\cot\theta$ \hfill terrain and geoid correction of tie points\\[2pt]
+{\color{muted}Median geolocation error 24.7\,m $\rightarrow$ 5.5\,m; WorldCover water domain.}
+\end{eqpanel}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 4 leakage
+\begin{frame}{Data partitioning and leakage controls}
+\vspace{10pt}
+\centering
+\begin{tikzpicture}[x=0.0795cm,y=1cm,font=\fontsize{7.2}{8.8}\selectfont]
+\fill[navy] (0,0) rectangle (29,0.6);
+\fill[teal] (29,0) rectangle (37,0.6);
+\fill[steel] (37,0) rectangle (45,0.6);
+\fill[stone!40] (45,0) rectangle (176,0.6);
+\foreach \x in {29,37,45} \draw[paper,line width=1.2pt] (\x,-0.02) -- (\x,0.62);
+\node[white,font=\fontsize{7.6}{9}\selectfont\bfseries] at (14.5,0.3) {29};
+\node[ink,font=\fontsize{7.6}{9}\selectfont\bfseries] at (110.5,0.3) {131 acquisitions, 11,751 reviewed vessels};
+\node[anchor=south west,inner sep=0] at (0,0.75) {\color{navy}\bfseries Training};
+\node[anchor=south,inner sep=0] at (33,1.22) {\color{teal}\bfseries Validation, 8};
+\draw[teal,line width=0.5pt] (33,0.64) -- (33,1.16);
+\node[anchor=south west,inner sep=0] at (41,0.75) {\color{steel!60!navy}\bfseries Development test, 8};
+\node[anchor=south west,inner sep=0] at (92,0.75) {\color{muted}\bfseries Final public test};
+\node[anchor=north west,text width=2.2cm,inner sep=0,text=ink] at (0,-0.2) {Both models fitted on 177,166 weighted rows};
+\node[anchor=north west,text width=3.6cm,inner sep=0,text=ink] at (30,-0.2) {Tree capacity, CNN epoch, blend weight, pre-filter and both queue cut-offs};
+\node[anchor=north west,text width=6.9cm,inner sep=0,text=ink] at (92,-0.2) {Model files frozen and hashed before scoring; each acquisition scored once. Excluded beforehand: 9 product-version mismatches, 8 unavailable, 2 sharing a datatake with development data.};
+\end{tikzpicture}
+
+\vspace{22pt}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.3\textwidth}
+\lbl{Unit of partitioning}\par\vspace{3pt}
+Candidates of one image share sea state, wind, incidence angle and traffic; each acquisition lies entirely in one partition.
+\end{column}
+\begin{column}{0.3\textwidth}
+\lbl{Information flow}\par\vspace{3pt}
+Features are computed from radar pixels only. Labels never enter them, and AIS is consulted only after ranking.
+\end{column}
+\begin{column}{0.3\textwidth}
+\lbl{Time and space}\par\vspace{3pt}
+Acquisitions are cross-sectional (2020), so temporal order cannot leak; spatial dependence can, hence results by region.
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 5 pipeline
+\section{Methodology}
+\begin{frame}{Two learned rankers re-order contrast-detector candidates}
+\vspace{8pt}
+\centering
+\begin{tikzpicture}[font=\fontsize{6.9}{8.4}\selectfont,
+  ar/.style={-{Stealth[length=3.6pt]},muted,line width=0.6pt},
+  ttl/.style={font=\fontsize{7.4}{8.8}\selectfont\bfseries,text=navy,anchor=south,inner sep=0},
+  sub/.style={text=muted,anchor=north,align=center,inner sep=0,text width=2.35cm}]
+\def\s{2.25}
+\node[inner sep=0] (A) at (1.125,-0.2) {\includegraphics[width=\s cm]{pipe_radar.png}};
+\node[ttl] at ($(A.north)+(0,0.1)$) {Sentinel-1 GRD};
+\node[sub] at ($(A.south)+(0,-0.1)$) {$\sigma^0$ in VV and VH on the native radar grid};
+\draw[line width=0.6pt,muted] (A.east) -- (3.45,-0.2);
+\node[anchor=south,inner sep=1pt,text=ink,align=center] at (2.88,-0.16) {contrast\\candidates};
+\node[anchor=north,inner sep=1pt,text=muted] at (2.88,-0.24) {$s_0\ge2.25$};
+\begin{scope}[shift={(3.75,0.62)}]
+\foreach \i in {0,...,13} \fill[steel!\the\numexpr 35+4*\i\relax!white] (\i*0.125,0) rectangle ++(0.105,0.4);
+\node[anchor=west,inner sep=0] at (1.85,0.2) {$\boldsymbol{x}\in\mathbb{R}^{14}$};
+\node[anchor=south west,inner sep=0,font=\fontsize{7.4}{8.8}\selectfont\bfseries,text=steel!60!navy] at (0,0.52) {Gradient-boosted trees};
+\node[anchor=north west,inner sep=0,text=muted] at (0,-0.08) {400 trees of depth 5 $\rightarrow F(\boldsymbol{x})$};
+\end{scope}
+\begin{scope}[shift={(4.12,-1.32)}]
+\foreach \c [count=\k from 0] in {vv,vh,vv_rel,vh_rel,water}
+  \node[inner sep=0,draw=muted!45,line width=0.4pt] at (\k*0.19,\k*0.1) {\includegraphics[width=0.74cm]{chan_\c.png}};
+\node[anchor=west,inner sep=0] at (1.3,0.2) {$\boldsymbol{X}\in\mathbb{R}^{5\times32\times32}$};
+\node[anchor=south west,inner sep=0,font=\fontsize{7.4}{8.8}\selectfont\bfseries,text=teal] at (-0.37,0.85) {Convolutional network};
+\node[anchor=north west,inner sep=0,text=muted] at (-0.37,-0.45) {3 blocks, 81k parameters $\rightarrow z(\boldsymbol{X})$};
+\end{scope}
+\draw[ar] (3.45,-0.2) |- (3.68,0.82);
+\draw[ar] (3.45,-0.2) |- (3.68,-1.12);
+\node[draw=navy,line width=0.6pt,fill=wash,inner sep=3.5pt,align=left] (D) at (7.72,-0.2) {$s=0.25\,F$\\$\phantom{s}+0.75\,z$};
+\draw[ar] (6.55,0.82) -| (D.north);
+\draw[ar] (6.85,-1.12) -| (D.south);
+\node[inner sep=0] (B) at (9.98,-0.2) {\includegraphics[width=\s cm]{pipe_queue.png}};
+\node[ttl] at ($(B.north)+(0,0.1)$) {Ranked queues};
+\node[sub] at ($(B.south)+(0,-0.1)$) {high-recall queue; the budget queue is its top};
+\draw[ar] (D.east) -- (B.west);
+\node[inner sep=0] (E) at (12.98,-0.2) {\includegraphics[width=\s cm]{pipe_status.png}};
+\node[ttl] at ($(E.north)+(0,0.1)$) {AIS correlation};
+\node[sub,text width=2.6cm,font=\fontsize{6.5}{8.2}\selectfont] at ($(E.south)+(0,-0.1)$) {\ring{ocean} matched\enspace\ring{accent} unmatched\\ \ring{ochre} fixed\enspace\ring{stone} insufficient\\ \aiscross{} AIS position};
+\draw[ar] (B.east) -- (E.west);
+\end{tikzpicture}
+
+\vspace{14pt}
+\capt{Radar panels: the same 16\,$\times$\,16\,km crop near Esbjerg, 28 Sep 2020; yellow rings, the high-recall queue; coloured rings, the budget queue after AIS correlation. CNN inputs: VV, VH, both relative to the local sea, and the water mask, for a 320\,m patch around a reviewed vessel of a test acquisition.}
+\end{frame}
+
+% ================================================================== 6 formulation
+\begin{frame}{Model formulation and selection on validation}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.53\textwidth}
+\begin{eqpanel}[Gradient-boosted trees, 14 engineered features]
+$\displaystyle F(\boldsymbol{x})=\textstyle\sum_{m=1}^{400}\eta\,h_m(\boldsymbol{x}),\quad \eta=0.05$\\[1pt]
+{\color{muted}Weighted binomial deviance; class masses per acquisition: vessel 0.5, reviewed non-vessel 0.1, background 0.4. Assumes rows independent given the weights.}
+\end{eqpanel}
+\vspace{2pt}
+\begin{eqpanel}[Convolutional network, radar patches]
+$z(\boldsymbol{X})=\boldsymbol{w}_2^{\top}\phi\big(\boldsymbol{W}_1[\mathrm{GAP};\mathrm{GMP}](f_\theta(\boldsymbol{X}))+\boldsymbol{b}_1\big)+b_2$\\[1pt]
+{\color{muted}Weighted cross-entropy, AdamW, one-cycle, flips; 87,000 hard background patches. Assumes local, translation-invariant evidence.}
+\end{eqpanel}
+\vspace{2pt}
+\begin{eqpanel}[Blend]
+$s_i=\alpha F(\boldsymbol{x}_i)+(1-\alpha)\,z(\boldsymbol{X}_i)$ if $F(\boldsymbol{x}_i)\ge\tau_{\mathrm{pre}}$, \;$\alpha=0.25$\\[1pt]
+{\color{muted}$\tau_{\mathrm{pre}}$ retains 97\% of validation vessels.}
+\end{eqpanel}
+\end{column}
+\begin{column}{0.43\textwidth}
+\lbl{Tree capacity}\par\vspace{2pt}
+{\fontsize{7.8}{9.6}\selectfont
+\begin{tabularx}{\linewidth}{@{}Xr@{}}
+\toprule
+\thead{Trees, depth, learning rate} & \thead{Alerts/100\,km$^2$ at 90\% recall}\\
+\midrule
+64, 3, 0.08 & 63.7\\
+200, 3, 0.08 & 61.4\\
+200, 5, 0.05 & 54.4\\
+\textbf{400, 5, 0.05} & \textbf{53.1}\\
+\bottomrule
+\end{tabularx}}
+
+\vspace{7pt}
+\lbl{CNN epoch and blend weight}\par\vspace{2pt}
+After each of 12 epochs, $\alpha\in\{0,0.25,0.5,0.75\}$ scored by the fewest additional alerts at 90\% recall: epoch 11, $\alpha=0.25$.
+
+\vspace{7pt}
+\lbl{Queue cut-offs}\par\vspace{2pt}
+High-recall queue at 90\% validation recall; budget queue at 5 additional alerts per 100\,km$^2$; same procedure for the benchmark and the GBDT.
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 7 metric
+\section{Evaluation}
+\begin{frame}{The blend dominates the benchmark up to 90\% recall}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.35\textwidth}
+\begin{eqpanel}[Metrics]
+$\displaystyle \mathrm{R}(\tau)=\frac{\mathrm{TP}(\tau)}{N}$\\[3pt]
+$\displaystyle \mathrm{W}(\tau)=100\,\frac{C(\tau)-\mathrm{TP}(\tau)}{A}$
+\end{eqpanel}
+\vspace{5pt}
+{\fontsize{7.8}{9.8}\selectfont
+TP: reviewed vessels matched one-to-one to a queued candidate within 200\,m; $C$: queue length; $A$: searched area, km$^2$.
+
+\vspace{5pt}
+W counts additional alerts per 100\,km$^2$: review capacity is a number of alerts, and zones differ in size. Credited precision is a lower bound.
+
+\vspace{5pt}
+Scene bootstrap: 2,000 resamples of the 131 acquisitions, paired across rankers.\par}
+\end{column}
+\begin{column}{0.62\textwidth}
+\centering
+\includegraphics[width=\linewidth]{s_tradeoff.pdf}
+\end{column}
+\end{columns}
+\source{Final test: 131 acquisitions, 11,751 reviewed vessels. Squares: frozen budget queues.}
+\end{frame}
+
+% ================================================================== 8 results
+\begin{frame}{Recall at the review budget rises from 25.4\% to 61.1\%}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.6\textwidth}
+\includegraphics[width=0.9\linewidth]{s_bootstrap.pdf}
+\capt{131 unseen acquisitions; estimates and 95\% scene-bootstrap intervals at W\,=\,5, hindsight cut-off.}
+\vspace{7pt}
+{\fontsize{7.6}{9.4}\selectfont
+\begin{tabularx}{\linewidth}{@{}Xrr@{}}
+\toprule
+\thead{Frozen queue of the blend} & \thead{Recall} & \thead{Alerts/100\,km$^2$}\\
+\midrule
+High-recall, target 90\% & 85.8\% (83.1--88.3) & 26.4\\
+Budget, target 5 alerts & 59.2\% (56.5--62.0) & 4.6 (3.8--5.4)\\
+\bottomrule
+\end{tabularx}}
+\end{column}
+\begin{column}{0.36\textwidth}
+\bignum{+35.8 pts}{recall at the budget over the benchmark; paired interval 32.0--39.3}
+\vspace{8pt}
+\bignum{6.7\texttimes}{fewer alerts than the benchmark for 85\% recall (5.0--8.7): 23.8 against 159.7 per 100\,km$^2$}
+\vspace{8pt}
+\bignum[steel!60!navy]{+12.1 pts}{over the GBDT alone (10.4--13.8); 33--42\% fewer alerts at equal recall}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 9 drivers
+\begin{frame}{VH contrast with the surrounding sea drives both models}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.53\textwidth}
+\plabel{a}\enspace{\fontsize{7.6}{9}\selectfont GBDT: permutation importance by feature group}\par\vspace{2pt}
+\includegraphics[width=0.94\linewidth]{s_importance.pdf}
+\capt{Permutation within acquisitions, 4.34 million candidates rescored, three repetitions.}
+\end{column}
+\begin{column}{0.44\textwidth}
+\plabel{b}\enspace{\fontsize{7.6}{9}\selectfont CNN: occlusion of 40\,m blocks}\par\vspace{2pt}
+\includegraphics[width=0.94\linewidth]{s_occlusion.pdf}
+\capt{Mean logit drop, 2,108 budget-queue patches from 12 test acquisitions: 96\% of the evidence lies within 80\,m of the peak.}
+\end{column}
+\end{columns}
+\vspace{6pt}
+{\fontsize{7.8}{9.8}\selectfont Metal structures scatter into VH, where the sea is dark. Channel ablation of the CNN agrees: removing VH lowers the logit by 7.0, VV by 1.0. Within the blend, permuting the CNN term reduces recall from 61.1\% to 6.8\%, permuting the GBDT term to 50.9\%.\par}
+\end{frame}
+
+% ================================================================== 10 AIS
+\section{AIS correlation}
+\begin{frame}{Motion-corrected AIS matching is far above chance}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.5\textwidth}
+\begin{eqpanel}[AIS position at the imaging time of each row]
+$\hat{\boldsymbol{q}}_m(t)=\boldsymbol{q}_{ma}+\frac{t-t_a}{t_b-t_a}(\boldsymbol{q}_{mb}-\boldsymbol{q}_{ma})$, reports within 10\,min
+\end{eqpanel}
+\vspace{2pt}
+\begin{eqpanel}[Azimuth displacement of a moving target]
+$\Delta_{\mathrm{az}}=-R\,v_r/V,\quad V\approx7{,}590\,\mathrm{m\,s^{-1}}$\\[1pt]
+{\color{muted}Median along-track residual 286\,m $\rightarrow$ 24\,m.}
+\end{eqpanel}
+\vspace{2pt}
+\begin{eqpanel}[Status of a detection]
+\fontsize{7.6}{9.4}\selectfont
+\textcolor{ocean}{\textbf{matched}}: assigned one-to-one within $\gamma=300$\,m; else \textcolor{ochre!85!black}{\textbf{fixed}}: recurs within $\rho=30$\,m on another pass; else \textcolor{accent}{\textbf{unmatched}}: AIS reception demonstrated nearby; else \textcolor{stone!80!black}{\textbf{insufficient}}.
+\end{eqpanel}
+\end{column}
+\begin{column}{0.47\textwidth}
+\centering
+\includegraphics[width=0.96\linewidth]{s_gate.pdf}
+\capt{North Sea, 28 Sep 2020, frozen GBDT budget queue: 38 matches at 300\,m against 1.7 expected by chance (AIS translated by 2--5\,km, 100 draws).}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 11 interpretation
+\begin{frame}{AIS match rates depend on the observing system}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.4\textwidth}
+\centering
+\includegraphics[width=\linewidth]{s_pingtan.png}
+\capt{Haitan Strait, 24 Nov 2026, budget queue after the persistence test: \ring{ochre} fixed, \ring{accent} unmatched, \ring{ocean} matched.}
+\end{column}
+\begin{column}{0.57\textwidth}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.47\linewidth}
+\includegraphics[width=\linewidth]{s_pass_time.pdf}
+\end{column}
+\begin{column}{0.5\linewidth}
+\vspace{4pt}
+{\fontsize{7.6}{9.4}\selectfont
+Global Fishing Watch's own detector, same strip east of Pingtan, Sep--Nov 2026: 56\% of its detections matched to AIS on evening passes, none on early-morning passes. On the early-morning pass of 27 Nov our queue contained all 39 vessels it detected.\par}
+\end{column}
+\end{columns}
+\vspace{6pt}
+\bignum[ochre!80!black]{54.9\% \textnormal{\fontsize{9}{11}\selectfont against 1.2\% by chance}}{of 563 budget detections recur within 30\,m on another pass: aquaculture and structures, labelled before any AIS inference.}
+\vspace{6pt}
+{\fontsize{7.8}{9.8}\selectfont An unmatched detection is a candidate for review; it is not in itself evidence of an untracked vessel, still less of illegal fishing.\par}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== 12 comparison
+\section{Assessment}
+\begin{frame}{Comparative assessment of existing methodologies}
+\vspace{2pt}
+{\fontsize{6.7}{8.1}\selectfont
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\thead{System} & \thead{Imagery and detection} & \thead{AIS correlation} & \thead{Validation and reported performance}\\
+\midrule
+\textbf{\color{navy}This study} & S1 GRD, VV+VH; contrast candidates ranked by GBDT and CNN & Row-time interpolation, azimuth correction, one-to-one within 300\,m, reception and persistence rules & Single frozen test, 131 acquisitions, scene bootstrap: recall 61.1\% at 5 alerts/100\,km$^2$\\
+Paolo et al.\ 2024, \textit{Nature} & S1 and S2, 753,030 scenes; CFAR + ResNet presence and length & Probabilistic AIS rasters with a detection-recall model & Held-out tiles: presence F1 0.97; length $R^2$ 0.84\\
+xView3-SAR winner & 991 scenes; dense detector, EfficientNet U-Net ensemble & Used to build labels, not part of the task & Hidden holdout: aggregate 0.618, detection F1 0.770\\
+Park et al.\ 2020, \textit{Sci.\ Adv.} & Optical, SAR, VIIRS; CNN for pair trawlers & AIS extrapolated to image time & Lower-bound counts checked against coast-guard data\\
+Wang et al.\ 2026, \textit{Remote Sens.} & Gaofen-6 optical; YOLO11n-OBB & $\pm$10\,min, adaptive radius, trajectory recheck, LLM screening & Precision 84.8\%, recall 78.0\%; 120 blind cases\\
+Operational platforms & GFW: S1, VIIRS, infrastructure; Skylight: S1, S2, Landsat (reported) & Matched and unmatched labels; Skylight within 1,500\,m (reported) & Platform performance not reported\\
+\bottomrule
+\end{tabularx}}
+
+\vspace{7pt}
+{\fontsize{7.6}{9.5}\selectfont Figures are not comparable across rows: datasets, labels, matching radii and metrics differ. Full-scene detectors and GFW's global system remain the reference for detection, length and class; our contribution is workload-based evaluation on the deployed product and a reception-aware AIS status.\par}
+\capt{Sources consulted on 2 Dec 2026; full matrix and verification log: report, Tables S7--S11. Seven hackathon pages were inaccessible and are not assessed.}
+\end{frame}
+
+% ================================================================== 13 limitations
+\begin{frame}{Sources of uncertainty and further research}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.48\textwidth}
+\lbl{Sources of error and uncertainty}\par\vspace{4pt}
+\begin{itemize}
+\item The 90\% recall target does not transfer exactly from eight validation acquisitions: 85.8\% (83.1--88.3) on the final test.
+\item Recall at the budget is lowest in the North Sea, Norway and Iceland (51.9\%) and highest in West Africa (79.1\%).
+\item Training waters are European and West African; on Chinese coasts, aquaculture posts and islets resemble vessels to the CNN.
+\item Unreviewed background contains vessels, so precision and $F_1$ are lower bounds; intervals describe the sampling of images, not a new region. Unmatched status presumes demonstrated AIS reception.
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\lbl{Further research}\par\vspace{4pt}
+\begin{itemize}
+\item Hard negatives mined with the persistence test, which already labels 55\% of budget alerts on the Pingtan coast as recurrent.
+\item Reviewed labels from Asian waters, then a new frozen test there.
+\item Calibrated probabilities in place of ranks, so that each alert carries an estimated chance of being a vessel.
+\item Length and vessel-class estimation, and a probabilistic AIS model with a detection-recall term, following Paolo et al.\ (2024).
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ================================================================== supplementary
+\appendix
+\dividerframe{Supplementary slides}{Features, robustness, alert composition, persistence, coverage and the platform}
+
+\section{Supplementary}
+\begin{frame}{Fourteen engineered features per candidate}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.5\textwidth}
+{\fontsize{7.4}{9.2}\selectfont
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\thead{Group} & \thead{Features}\\
+\midrule
+Contrast, VH & peak and 3$\times$3 mean contrast with the 4--12\,px ring\\
+Contrast, VV & peak and 3$\times$3 mean contrast\\
+Brightness & peak $\sigma^0$ in VV and VH (dB)\\
+Sea level & ring median $\sigma^0$ in VV and VH (dB)\\
+Shape & extent and elongation of the bright spot\\
+Water context & valid-ring fraction, distance to land\\
+Crowding & peaks within 200\,m\\
+\bottomrule
+\end{tabularx}}
+\vspace{4pt}
+\capt{Groups as in the permutation analysis; exact definitions in the report, Supplementary Table S1.}
+\end{column}
+\begin{column}{0.47\textwidth}
+\includegraphics[width=\linewidth]{s_feature_vh.pdf}
+\capt{VH contrast by training outcome. The background mode near $\log_{10}\bar\kappa=0.35$ is the candidate threshold $s_0\ge2.25$.}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Recall at the budget by region}
+\vspace{6pt}
+\centering
+\includegraphics[width=0.7\textwidth]{s_regional.pdf}
+\vspace{4pt}
+\capt{Final test, 95\% scene-bootstrap intervals within each region. The blend improves on the GBDT in every region.}
+\end{frame}
+
+\begin{frame}{Composition of the alerts in the frozen budget queues}
+\vspace{4pt}
+\centering
+\includegraphics[width=0.74\textwidth]{s_alert_composition.pdf}
+\vspace{2pt}
+\capt{Blend: 23,625 alerts; 6,955 reviewed vessels found and 4,796 missed; 1,094 reviewed non-vessels; 15,576 alerts on no reviewed object. Precision $\ge0.294$, $F_1\ge0.393$.}
+\end{frame}
+
+\begin{frame}{Choice of the persistence radius}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.55\textwidth}
+\includegraphics[width=\linewidth]{s_persistence.pdf}
+\end{column}
+\begin{column}{0.42\textwidth}
+\vspace{10pt}
+Budget detections of 24 Nov 2026 off Pingtan that recur on 12 Nov or 31 Oct within radius $\rho$. At $\rho=30$\,m, 54.9\% of 563 detections recur, against 1.2\% after shifting the reference detections by 1\,km; detections on vessels seen by GFW rarely recur.
+
+\vspace{6pt}
+Recurring detections are labelled as fixed structures before AIS is consulted.
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Sentinel-1 coverage limits the areas that can be monitored}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.47\textwidth}
+\centering
+\includegraphics[height=5.7cm]{s_scs_revisit.pdf}
+\end{column}
+\begin{column}{0.5\textwidth}
+\vspace{10pt}
+Sentinel-1 is programmed over land and coastal seas. In September and October 2026 most of the open South China Sea, including the Paracel and Spratly Islands, received no acquisition, while coastal waters were imaged on up to 30 days.
+
+\vspace{6pt}
+The planning layer of the application shows this coverage before a zone is chosen.
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Platform: analyst view of one acquisition}
+\begin{columns}[T,onlytextwidth]
+\begin{column}{0.62\textwidth}
+\includegraphics[width=\linewidth]{map_app_north_sea.png}
+\end{column}
+\begin{column}{0.22\textwidth}
+\includegraphics[width=\linewidth]{map_app_evidence.png}
+\end{column}
+\end{columns}
+\vspace{3pt}
+\capt{Left: budget queue, AIS vessels and the selected detection's radar patch, score and status. Right: evidence panel with the expected AIS share for the place and hour, GFW's detections and the fixed-structure check.}
+\end{frame}
+
+\end{document}

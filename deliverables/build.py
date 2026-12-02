@@ -1,13 +1,14 @@
-"""Build the submission documents: the report (LaTeX paper, PDF) and the two slide decks (PDF).
+"""Build the submission documents: the report and the two slide decks, all LaTeX, as PDF.
 
     python deliverables/build.py            # everything
     python deliverables/build.py report     # report only
     python deliverables/build.py slides     # slides only
 
-Needs tectonic (LaTeX) for the report and Google Chrome (headless printing) for the slides. Sources:
+Needs tectonic (brew install tectonic). Sources:
 - deliverables/paper/main.tex (+ sections/, supplementary/, references.bib, figures/)
   ->  deliverables/out/report.pdf; figures: deliverables/paper/scripts/make_figures.py
-- deliverables/slides/sales.html, quant.html ->  deliverables/out/sales_deck.pdf, quant_deck.pdf
+- deliverables/slides/sales.tex, quant.tex (Beamer, shared theme beamerthemesss.sty)
+  ->  deliverables/out/sales_deck.pdf, quant_deck.pdf; figures: slides/scripts/make_slide_figures.py
 Edit the sources and rerun.
 """
 
@@ -20,51 +21,29 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
-CHROME = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    shutil.which("google-chrome") or "",
-    shutil.which("chromium") or "",
-]
 
 
-def chrome() -> str:
-    for c in CHROME:
-        if c and Path(c).exists():
-            return c
-    raise SystemExit("Google Chrome or Chromium is needed to print PDFs")
-
-
-def print_pdf(html: Path, pdf: Path) -> None:
+def compile_tex(folder: Path, name: str, target: Path) -> None:
+    tectonic = shutil.which("tectonic")
+    if not tectonic:
+        raise SystemExit("tectonic is needed to compile the LaTeX sources (brew install tectonic)")
     subprocess.run(
-        [
-            chrome(),
-            "--headless=new",
-            "--disable-gpu",
-            "--no-pdf-header-footer",
-            "--virtual-time-budget=5000",
-            f"--print-to-pdf={pdf}",
-            html.as_uri(),
-        ],
-        check=True,
-        capture_output=True,
+        [tectonic, "-X", "compile", f"{name}.tex", "--outdir", "."], cwd=folder, check=True
     )
-    print(f"wrote {pdf.relative_to(HERE.parent)}")
+    shutil.copy(folder / f"{name}.pdf", target)
+    source = (folder / f"{name}.tex").relative_to(HERE.parent)
+    print(f"wrote {target.relative_to(HERE.parent)} (from {source})")
 
 
 def report() -> None:
-    """The research-paper report: LaTeX in deliverables/paper, compiled with tectonic."""
-    paper = HERE / "paper"
-    tectonic = shutil.which("tectonic")
-    if not tectonic:
-        raise SystemExit("tectonic is needed to compile the LaTeX report (brew install tectonic)")
-    subprocess.run([tectonic, "-X", "compile", "main.tex", "--outdir", "."], cwd=paper, check=True)
-    shutil.copy(paper / "main.pdf", OUT / "report.pdf")
-    print("wrote deliverables/out/report.pdf (from deliverables/paper/main.tex)")
+    """The research-paper report: LaTeX in deliverables/paper."""
+    compile_tex(HERE / "paper", "main", OUT / "report.pdf")
 
 
 def slides() -> None:
+    """The client (sales) and quantitative decks: Beamer in deliverables/slides."""
     for name in ("sales", "quant"):
-        print_pdf(HERE / "slides" / f"{name}.html", OUT / f"{name}_deck.pdf")
+        compile_tex(HERE / "slides", name, OUT / f"{name}_deck.pdf")
 
 
 if __name__ == "__main__":

@@ -35,7 +35,12 @@ SHIPPED = [
     "data/processed/ml-pilot/v3/public-explain/importance.json",
     "data/processed/ml-pilot/v3/public-explain/cnn_sensitivity.json",
 ]
-EXCLUDE_PREFIXES = ("docs/edhec_project_grading_and_goal/", "deliverables/out/")
+# Course PDFs, third-party reference decks (not ours to redistribute) and build outputs
+EXCLUDE_PREFIXES = (
+    "docs/edhec_project_grading_and_goal/",
+    "deliverables/inspo other/",
+    "deliverables/out/",
+)
 NEVER = ("data/raw/", "node_modules/", "frontend/dist/")
 
 

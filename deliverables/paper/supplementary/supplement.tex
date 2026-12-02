@@ -261,14 +261,20 @@ Reproducibility & Pinned inputs, frozen models, 148 tests & Data and code releas
 \toprule
 Member & Contributions & Signature \\
 \midrule
-{[Name 1]} & {[to be completed by the group]} & \\
-{[Name 2]} & {[to be completed by the group]} & \\
-{[Name 3]} & {[to be completed by the group]} & \\
-{[Name 4]} & {[to be completed by the group]} & \\
-{[Name 5]} & {[to be completed by the group]} & \\
+Oscar Bonnet & {[contributions to be completed]} & \\
+Cl\'ement Mattatia & {[contributions to be completed]} & \\
+Paul Ebinger & {[contributions to be completed]} & \\
+David Kerz & {[contributions to be completed]} & \\
+Yoel Neddam & {[contributions to be completed]} & \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \section*{Use of AI tools}
-\noindent [To be confirmed by the group.] Claude Code (Anthropic) was used to write and test code for data access, calibration, candidate search, model training and evaluation, the AIS adapters, the application, the bootstrap and attribution analyses, the figures, and drafts of documentation and of this report; ChatGPT and Codex (OpenAI) were used for planning and review. Representative prompts included requests to perform the GRD label alignment and radiometric checks, to run the public test, to obtain AIS data and more frequent imagery, to investigate low AIS match rates, to implement attribution and confidence intervals, and to restructure this report as a research paper with a verified literature review. Outputs were checked by automated tests (148 Python, 5 frontend), by reproduction from pinned inputs, by independent cross-checks (streamed AIS identical to the pinned archive file; detections against GFW's detector), by freezing models before the final test, and by visual inspection of imagery and figures. Recomputation identified and corrected one earlier reporting error: the equal-recall advantage over the GBDT, first read from a coarse curve as 36--47\%, is 33--42\% with exact cut-offs.
+\noindent \textit{Tools.} Claude Code (Anthropic), used through the command line throughout the project, and ChatGPT and Codex (OpenAI), used for planning and for reviewing proposed next steps.
+
+\noindent \textit{Tasks.} AI tools were used to draft this report and the two slide decks; to write and test the code for data access, calibration and geolocation; and to write, run and test the code for candidate search, feature extraction, model training, evaluation (including the bootstrap and attribution analyses), the AIS adapters and the application. The group defined the use case and the questions to be answered, obtained the data and accounts (xView3 registration, Global Fishing Watch token, Danish AIS), decided the experimental protocol and the sequence of experiments, reviewed every result before it was accepted, and checked requirements with the instructor.
+
+\noindent \textit{Main prompts (examples).} ``Do the GRD label alignment and radiometric bridge check''; ``continue the public test''; ``find a way to have AIS data, and satellite data more often''; ``look into why barely any AIS matching and what it means''; ``implement what drives predictions and confidence intervals''; ``restructure the report as a research paper with a verified literature review''; ``redesign both presentations''.
+
+\noindent \textit{How outputs were checked.} Automated tests (148 Python, 5 frontend), lint and type checks on every change; reproduction from pinned input digests; independent cross-checks (streamed AIS identical to the pinned archive file; our detections compared with GFW's independent detector); models frozen before the single final test; visual inspection of imagery, figures and slides. Recomputation identified and corrected one earlier reporting error: the equal-recall advantage over the GBDT, first read from a coarse curve as 36--47\%, is 33--42\% with exact cut-offs.
