@@ -477,7 +477,8 @@ def cnn_sensitivity(data: Path, scans: list[Scan], regions: list[str], sp: dict,
 # ----------------------------------------------------------------------------- figures
 
 INK, MUTED, GRID_C, SURFACE = "#0b0b0b", "#52514e", "#e6e5e0", "#fcfcfb"
-COLORS = {"contrast": "#8d8c86", "v3": "#eb6834", "cnn_alone": "#1baf7a", "chip": "#2a78d6"}
+# Same colours as the public-test curves (docs/figures/public_test.png).
+COLORS = {"contrast": "#8d8c86", "v3": "#2a78d6", "cnn_alone": "#eb6834", "chip": "#1baf7a"}
 
 
 def _axes(ax):
@@ -543,7 +544,7 @@ def importance_figure(imp: dict, blend: dict, path: Path) -> None:
     y = np.arange(len(rows))
     vals = [100 * r["recall_at_5_alerts_drop"] for _, r in rows]
     errs = [100 * r["recall_at_5_alerts_drop_sd"] for _, r in rows]
-    a.barh(y, vals, xerr=errs, color="#eb6834", height=0.55, error_kw=dict(ecolor=MUTED, lw=1))
+    a.barh(y, vals, xerr=errs, color=COLORS["v3"], height=0.55, error_kw=dict(ecolor=MUTED, lw=1))
     for yi, v in zip(y, vals, strict=True):
         a.text(max(v, 0) + 0.8, yi, f"{v:.1f}", va="center", fontsize=8, color=INK)
     a.set_yticks(y, [g for g, _ in rows], fontsize=8, color=INK)
@@ -558,7 +559,7 @@ def importance_figure(imp: dict, blend: dict, path: Path) -> None:
     comp = list(blend["components"].items())
     yb = np.arange(len(comp))
     vb = [100 * r["recall_at_5_alerts_drop"] for _, r in comp]
-    b.barh(yb, vb, color="#2a78d6", height=0.5)
+    b.barh(yb, vb, color=COLORS["chip"], height=0.5)
     for yi, v in zip(yb, vb, strict=True):
         b.text(v + 0.8, yi, f"{v:.1f}", va="center", fontsize=8, color=INK)
     b.set_yticks(yb, [c for c, _ in comp], fontsize=8, color=INK)

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shadow Ship Spotter — quant deck</title>
+<link rel="stylesheet" href="deck.css">
+</head>
+<body>
+
+<section class="slide title">
+  <p class="kicker">Group [__] · Quant team</p>
+  <h1>Shadow Ship Spotter: how it was built and how we know it works</h1>
+  <p>Ranking Sentinel-1 radar detections for review: data, methods, evaluation, weaknesses</p>
+  <p class="names">[Member] · [Member]</p>
+  <div class="foot"><span>Introduction to Machine Learning · MSc in Financial Engineering · 2026–2027</span><span>1</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">The task and the data</p>
+  <h1>One observation is a bright peak on the radar image; the target is "a reviewed vessel within 200 m"</h1>
+  <div class="cols wide-left">
+    <div>
+      <table>
+        <tr><th>Partition (split by acquisition)</th><th>Acquisitions</th><th>Reviewed vessels</th></tr>
+        <tr><td>Training</td><td>29</td><td>2,281 peaks</td></tr>
+        <tr><td>Validation (all choices)</td><td>8</td><td>666</td></tr>
+        <tr><td>Held-out test, second look</td><td>8</td><td>766</td></tr>
+        <tr class="hl"><td>Public test, used once</td><td>131</td><td>11,751</td></tr>
+      </table>
+      <p class="small muted">The public test spans 364,914 km² of searched sea and 4.34 million candidate peaks, about 370 per vessel. It covers three regions: North Sea, Norway and Iceland (64); Mediterranean and Adriatic (35); West Africa (32).</p>
+    </div>
+    <div>
+      <ul class="small">
+        <li><b>xView3-SAR</b> reviewed labels, re-gridded by <b>SARFish</b>, on the identical ESA products from Planetary Computer, so we train on the product we deploy on.</li>
+        <li><b>Preparation:</b> σ⁰ calibration; a label row convention found and fixed; geolocation corrected for terrain and geoid (median error 24.7 m → 5.5 m); WorldCover water mask.</li>
+        <li><b>Features:</b> 14 per peak (contrast in VV and VH, backscatter, local sea level, shape, water context, crowding), plus a 32 × 32-pixel patch for the CNN.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Shadow Ship Spotter · quant</span><span>2</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">No leakage</p>
+  <h1>Nothing from the test, or from the future, reached the model</h1>
+  <div class="cols">
+    <div>
+      <ul class="small">
+        <li><b>Splits by acquisition, never by peak.</b> Pixels of one image are correlated, so an image is entirely in one split.</li>
+        <li><b>Every choice on validation only:</b> tree capacity, CNN epoch, blend weight, both queue cut-offs.</li>
+        <li><b>One final test.</b> The 131 public acquisitions were scored once with frozen files. Two acquisitions sharing a satellite pass with the training work were excluded beforehand.</li>
+      </ul>
+    </div>
+    <div>
+      <ul class="small">
+        <li><b>Features come only from radar pixels.</b> Labels and AIS never enter them; AIS is used after ranking, in the application.</li>
+        <li><b>Known traps avoided:</b> the SSDD benchmark's split has duplicates on both sides, so it was kept out of selection. Unreviewed background is never counted as a confirmed false alarm.</li>
+        <li><b>Time:</b> acquisitions from 2020 at different places and dates; not a forecast, so a split by acquisition respects the dependence that matters.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Shadow Ship Spotter · quant</span><span>3</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">Methods</p>
+  <h1>A benchmark rule, gradient-boosted trees, and a CNN on the radar patch</h1>
+  <div class="pipe">
+    <div><b>Peak search</b>contrast against a ring of sea</div><div class="arr">→</div>
+    <div><b>Benchmark</b>rank by that contrast</div><div class="arr">→</div>
+    <div class="key"><b>v3 trees</b>gradient boosting, 14 features; pre-filter keeps 97% of validation vessels</div><div class="arr">→</div>
+    <div class="key"><b>CNN</b>320 m patch, 5 channels, 81k parameters</div><div class="arr">→</div>
+    <div class="key"><b>Blend</b>0.75 × CNN + 0.25 × trees; two queues</div>
+  </div>
+  <table>
+    <tr><th>Method</th><th style="text-align:left">Why</th><th style="text-align:left">Assumes</th></tr>
+    <tr><td>Contrast rule (benchmark)</td><td style="text-align:left">what a threshold detector does today</td><td style="text-align:left">homogeneous sea around the target</td></tr>
+    <tr><td>Gradient-boosted trees</td><td style="text-align:left">mixed scales, non-linear interactions, few thousand positives</td><td style="text-align:left">rows independent given weights (so splits and intervals are per image); background is noisy</td></tr>
+    <tr><td>CNN on patches</td><td style="text-align:left">sees the spot's shape and surroundings, not a summary</td><td style="text-align:left">evidence is local; translation invariance</td></tr>
+  </table>
+  <p class="small muted">Class weights give each acquisition equal mass: vessel 0.5, reviewed non-vessel 0.1, background 0.4. The CNN trains on 87,000 hard background peaks from the pre-filtered pool.</p>
+  <div class="foot"><span>Shadow Ship Spotter · quant</span><span>4</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">Hyper-parameters</p>
+  <h1>Every setting was chosen on the 8 validation acquisitions</h1>
+  <div class="cols">
+    <div>
+      <h2>Tree capacity</h2>
+      <table>
+        <tr><th>Trees, depth, learning rate</th><th>Extra alerts at 90% recall</th></tr>
+        <tr><td>64, 3, 0.08</td><td>63.7</td></tr>
+        <tr><td>200, 3, 0.08</td><td>61.4</td></tr>
+        <tr><td>200, 5, 0.05</td><td>54.4</td></tr>
+        <tr class="hl"><td>400, 5, 0.05 (chosen)</td><td>53.1</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2>CNN and blend</h2>
+      <ul class="small">
+        <li><b>Training:</b> 12 epochs with flip augmentation, about 18 minutes on a CPU.</li>
+        <li><b>Selection:</b> after each epoch, four blend weights (0, 0.25, 0.5, 0.75) were scored. The rule was the fewest extra alerts at 90% recall, which chose <b>epoch 11, weight 0.25</b>.</li>
+        <li><b>Queue cut-offs</b> frozen on validation:
+          <ul>
+            <li>high-recall: 90% recall;</li>
+            <li>budget: 5 extra alerts per 100 km².</li>
+          </ul>
+        </li>
+        <li>The benchmark and the trees had the same treatment.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Shadow Ship Spotter · quant</span><span>5</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">Metric and benchmark</p>
+  <h1>Recall of reviewed vessels against the analyst's extra workload per 100 km²</h1>
+  <div class="cols wide-left">
+    <div class="fill"><img src="../../docs/figures/public_test.png" alt=""></div>
+    <div>
+      <ul class="small">
+        <li><b>Extra alerts</b> are alerts not credited to a reviewed vessel, per 100 km² of searched sea. Capacity is a number of alerts, and zones differ in size.</li>
+        <li><b>Two operating points</b> are the frozen queues (the markers).</li>
+        <li><b>Ranking quality</b> is read at equal workload (5 alerts) and at equal recall (80, 85 and 90%).</li>
+        <li>Our ranker (green) dominates the benchmark (grey dots) up to 90% recall.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Public test, 131 untouched acquisitions</span><span>6</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">Results, with 95% bootstrap intervals (resampling acquisitions)</p>
+  <h1>A clear and consistent gain over the benchmark and over the trees</h1>
+  <table>
+    <tr><th>Public test</th><th>Recall at 5 alerts / 100 km²</th><th>Alerts / 100 km² for 85% recall</th><th>High-recall queue</th></tr>
+    <tr><td>Contrast rule (benchmark)</td><td>25.4% (22.7–28.5)</td><td>159.7 (136.7–187.2)</td><td>84.7% at 157.5</td></tr>
+    <tr><td>v3 trees</td><td>49.1% (44.5–54.1)</td><td>40.3 (29.5–56.2)</td><td>87.9% at 57.8</td></tr>
+    <tr><td>CNN alone</td><td>57.5% (53.5–61.8)</td><td>24.9 (18.5–37.3)</td><td>85.5% at 26.7</td></tr>
+    <tr class="hl"><td>Chip ranker (frozen)</td><td>61.1% (57.0–65.6)</td><td>23.8 (17.0–35.1)</td><td>85.8% (83.1–88.3) at 26.4</td></tr>
+  </table>
+  <div class="stats">
+    <div class="stat"><p class="big accent">+35.8 pts</p><p>recall at the budget against the benchmark (32.0–39.3), paired</p></div>
+    <div class="stat"><p class="big accent">6.7×</p><p>fewer alerts than the benchmark for 85% recall (5.0–8.7)</p></div>
+    <div class="stat"><p class="big accent">+12.1 pts</p><p>recall at the budget against the trees (10.4–13.8); 33–42% fewer alerts at equal recall</p></div>
+  </div>
+  <div class="foot"><span>Bootstrap: 2,000 resamples of the 131 acquisitions, all rankers on the same resamples</span><span>7</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">What drives the predictions</p>
+  <h1>Cross-polarised (VH) contrast with the sea, read mostly by the CNN</h1>
+  <div class="fill"><img src="../../docs/figures/drivers.png" alt=""></div>
+  <ul class="small">
+    <li><b>Trees (permutation importance within images):</b> VH contrast carries 44.8 of their 49 recall points. Metal structures scatter into VH, where the sea is dark; VV adds little once VH is known.</li>
+    <li><b>The CNN</b> carries the final ranker: shuffling it drops recall from 61% to 7%. It too relies on VH and on contrast, and 96% of its evidence lies within 80 m of the peak.</li>
+  </ul>
+  <div class="foot"><span>Shadow Ship Spotter · quant</span><span>8</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">Weaknesses</p>
+  <h1>What the numbers do not show, and what we would do with more time</h1>
+  <div class="cols">
+    <div>
+      <h2 class="orange">Weaknesses</h2>
+      <ul class="small">
+        <li><b>90% recall not reached:</b> 85.8% (83.1–88.3%). The cut-off chosen on 8 acquisitions does not transfer exactly. The North Sea is hardest: 80% recall at 35 alerts.</li>
+        <li><b>Geographic transfer:</b> trained on Europe and West Africa. On Chinese coasts, aquaculture posts and islets fool the CNN, because false alerts look like vessels to it.</li>
+        <li><b>Labels:</b> unreviewed background contains some real vessels, so precision is understated. The intervals cover the sampling of images, not a new region.</li>
+        <li><b>AIS is incomplete:</b> an unmatched detection is a lead, not a finding.</li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="accent">With more time</h2>
+      <ul class="small">
+        <li>Hard negatives mined by the multi-pass check (fixed structures reappear within 30 m: 55% of budget alerts on that coast, against 1.2% by chance).</li>
+        <li>Reviewed labels from Asian waters, then a fresh frozen test there.</li>
+        <li>Calibrated probabilities instead of ranks.</li>
+        <li>An optical (Sentinel-2) detector, and licensed vessel-level AIS for Asia.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Shadow Ship Spotter · quant</span><span>9</span></div>
+</section>
+
+</body>
+</html>

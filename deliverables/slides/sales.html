@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shadow Ship Spotter — sales deck</title>
+<link rel="stylesheet" href="deck.css">
+</head>
+<body>
+
+<section class="slide title">
+  <p class="kicker">Group [__] · Sales team</p>
+  <h1>Shadow Ship Spotter: see the ships that don't want to be seen</h1>
+  <p>Satellite radar, ranked by machine learning, compared with what ships say about themselves</p>
+  <p class="names">[Member] · [Member] · [Member]</p>
+  <div class="foot"><span>Introduction to Machine Learning · MSc in Financial Engineering · 2026–2027</span><span>1</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">The client's problem</p>
+  <h1>Ships can switch off their transponder. Your risk does not switch off with it.</h1>
+  <div class="stats">
+    <div class="stat"><p class="big">$10–23.5 bn</p><p>a year lost to illegal, unreported and unregulated fishing</p></div>
+    <div class="stat"><p class="big">≈ 3 in 4</p><p>industrial fishing vessels are not publicly tracked</p></div>
+    <div class="stat"><p class="big">AIS off</p><p>the "dark fleet" tactic for moving sanctioned cargo</p></div>
+  </div>
+  <ul>
+    <li><b>Fisheries agencies and coast guards</b> must decide where to send scarce patrols and analysts.</li>
+    <li><b>Marine insurers and banks</b> carry sanctions and reputational risk when a vessel they cover or finance goes dark.</li>
+  </ul>
+  <div class="foot"><span>Sources: Agnew et al. 2009 (PLoS ONE); Paolo et al. 2024 (Nature)</span><span>2</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">Why today's approach falls short</p>
+  <h1>Radar sees every ship, but it also sees every wave, rock and platform</h1>
+  <div class="cols">
+    <div>
+      <ul>
+        <li>Sentinel-1 radar images coastal seas every few days, <b>free</b>, day and night, through cloud.</li>
+        <li>One 60 × 60 km image holds <b>tens of thousands of bright spots</b>. An analyst can check a few dozen.</li>
+        <li>Today's rule flags spots brighter than the surrounding sea. To catch 85% of ships it raises <b>160 false alerts per 100 km²</b>.</li>
+      </ul>
+      <p class="box">Too many alerts means real ships are missed, or the review is abandoned.</p>
+    </div>
+    <div class="fill"><img src="../../docs/figures/north_sea_reveal.png" alt=""><p class="caption">Radar detections on one real overpass (North Sea)</p></div>
+  </div>
+  <div class="foot"><span>Shadow Ship Spotter</span><span>3</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">What the product does</p>
+  <h1>Three steps, from a zone on the map to a short list worth checking</h1>
+  <div class="steps">
+    <div><span class="n">1</span><b>Choose a zone and a date</b>The map shows where radar images and ship-reported positions exist, so the zone is placed where there is data.</div>
+    <div><span class="n">2</span><b>Reveal the vessels</b>Our model ranks every bright spot on the radar image so that real ships come first, within your review budget.</div>
+    <div><span class="n">3</span><b>Compare with what ships report</b>Each vessel is labelled: reporting its position, not reporting although reception was possible, fixed structure, or not enough data to say.</div>
+  </div>
+  <div class="fill"><img src="../../docs/figures/map_app_radar.png" alt=""></div>
+  <div class="foot"><span>Shadow Ship Spotter · web application</span><span>4</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">The value</p>
+  <h1>The same ships found with a fraction of the work</h1>
+  <p class="muted">For a 50 × 50 km zone, tested on 131 radar images never used while building the product:</p>
+  <div class="stats">
+    <div class="stat"><p class="big accent">6.7× fewer</p><p><b>alerts to review</b> to find 85% of the ships: about <b>600</b> instead of <b>4,000</b></p></div>
+    <div class="stat"><p class="big accent">2.4× more</p><p><b>ships found</b> with a fixed budget of 125 alerts: <b>61%</b> instead of <b>25%</b></p></div>
+    <div class="stat"><p class="big">100%</p><p>of 2,000 statistical re-draws of the test favour our product over today's rule</p></div>
+  </div>
+  <p class="box">Illustration: at an assumed 30 seconds per alert, reaching 85% of the ships takes about <b>5 hours</b> instead of <b>33 hours</b> of analyst time per zone and image.</p>
+  <div class="foot"><span>Test figures with 95% intervals: 6.7× (5.0–8.7); 61% (57–66%) against 25% (23–29%)</span><span>5</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">A real case: off Pingtan Island, China, 27 November 2026</p>
+  <h1>From 113 radar contacts to a short list, with the context to read it</h1>
+  <div class="cols wide-right">
+    <div>
+      <ul class="small">
+        <li><b>59</b> vessels in the budget queue were not reporting their position.</li>
+        <li><b>29</b> of them were also detected by an independent satellite system (Global Fishing Watch): the strongest leads.</li>
+        <li>The product also says what is <b>normal</b>: over the previous 60 days, none of the vessels detected there at that hour reported their position. The gap is the local norm, not an alarm in itself.</li>
+        <li>Rocks and fixed structures are recognised because they reappear at the same place on other passes.</li>
+      </ul>
+    </div>
+    <div class="fill"><img src="../../docs/figures/map_app_evidence.png" alt="" style="object-fit:contain"><p class="caption">The evidence panel, as the analyst sees it</p></div>
+  </div>
+  <div class="foot"><span>Shadow Ship Spotter · application result</span><span>6</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">Plan before you look</p>
+  <h1>Coverage layers show where and when the data are good enough</h1>
+  <div class="cols wide-left">
+    <div class="fill"><img src="../../docs/figures/map_app_planning.png" alt=""></div>
+    <div>
+      <ul class="small">
+        <li><b>Radar days</b>: how often each part of the sea was imaged in the past fortnight.</li>
+        <li><b>Footprints</b>: what a given day's images cover.</li>
+        <li><b>Ship reports</b>: where position data exist that day.</li>
+        <li><b>Export</b>: every observation as a file to share or audit.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Shadow Ship Spotter · planning view</span><span>7</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">What we promise, and what we do not</p>
+  <h1>A triage tool for analysts, not an automatic accusation</h1>
+  <div class="cols">
+    <div>
+      <h2 class="accent">The product delivers</h2>
+      <ul class="small">
+        <li>About 6 in 10 ships within a tight review budget; about 86% with the deeper queue.</li>
+        <li>A clear label and the evidence behind every contact.</li>
+        <li>Any coastal area Sentinel-1 images, including the latest passes.</li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="orange">Its limits</h2>
+      <ul class="small">
+        <li>A ship not reporting is a lead, not proof: it may be small, out of range, or a false alarm.</li>
+        <li>On unfamiliar coasts (for example Chinese fish farms) it raises more false alarms.</li>
+        <li>The open South China Sea is not imaged by Sentinel-1.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Shadow Ship Spotter</span><span>8</span></div>
+</section>
+
+<section class="slide">
+  <p class="kicker">Recommendation</p>
+  <h1>Start with a three-month pilot on your own area of interest</h1>
+  <div class="cols">
+    <div>
+      <h2>What you get</h2>
+      <ul class="small">
+        <li>The web application and its exports, run on your zones and dates.</li>
+        <li>A monthly short list of non-reporting vessels with evidence.</li>
+        <li>A measured hit rate on your waters, checked by your analysts.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>What we need to go further</h2>
+      <ul class="small">
+        <li>A few hundred contacts reviewed by your analysts, to adapt the model to your coasts.</li>
+        <li>Access to licensed historical ship-position data for your region.</li>
+        <li>Optionally, optical satellite imagery for areas radar does not cover.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="box"><b>Bottom line:</b> the same review team finds more than twice as many ships, and knows which gaps are unusual.</p>
+  <div class="foot"><span>Shadow Ship Spotter</span><span>9</span></div>
+</section>
+
+</body>
+</html>
