@@ -3,9 +3,11 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
 import { inQueue, STATUS_COLOR } from "./geo";
 import type {
+  AisDensity,
   AisPosition,
   AisVesselProps,
   BBox,
+  Coverage,
   DetectionProps,
   GfwDetectionProps,
   GfwPredictionProps,
@@ -30,8 +32,17 @@ export interface MapLayers {
   selectedId: string | null;
 }
 
+/** Planning layers, drawn before a zone is chosen: where Sentinel-1 looks and where AIS exists. */
+export interface PlanLayers {
+  coverage: Coverage | null;
+  days: boolean;
+  footprints: boolean;
+  density: AisDensity | null;
+}
+
 interface Props {
   layers: MapLayers;
+  plan: PlanLayers;
   drawing: boolean;
   initialView: { center: [number, number]; zoom: number };
   fitTo: { box: BBox; seq: number } | null; // zoom to a box whenever seq changes
@@ -51,6 +62,7 @@ export function MapView({
   fitTo,
   radar,
   view,
+  plan,
   onViewport,
   onZoneDrawn,
   onSelect,
@@ -74,7 +86,7 @@ export function MapView({
       maxZoom: 17,
       attribution: "&copy; OpenStreetMap contributors",
     }).addTo(m);
-    for (const name of ["footprints", "zone", "presence", "satellite", "gfw", "ais", "detections", "draft"]) {
+    for (const name of ["plan", "footprints", "zone", "presence", "satellite", "gfw", "ais", "detections", "draft"]) {
       groups.current[name] = L.layerGroup().addTo(m);
     }
     const report = () => callbacks.current.onViewport(boundsToBBox(m.getBounds()));
@@ -118,6 +130,64 @@ export function MapView({
       overlay.current.bringToBack();
     }
   }, [radar, view]);
+
+  // Planning layers: Sentinel-1 days imaged per cell, footprints on the date, AIS density.
+  useEffect(() => {
+    const g = groups.current.plan;
+    if (!map.current || !g) return;
+    g.clearLayers();
+    const c = plan.coverage;
+    if (c && plan.days && c.max_days > 0) {
+      const canvas = document.createElement("canvas");
+      canvas.width = c.width;
+      canvas.height = c.height;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        const img = ctx.createImageData(c.width, c.height);
+        c.counts.forEach((row, y) =>
+          row.forEach((v, x) => {
+            if (!v) return;
+            const i = 4 * (y * c.width + x);
+            // One hue, light to dark with the number of days (#2a78d6).
+            img.data.set([42, 120, 214, Math.round(255 * (0.12 + 0.6 * (v / c.max_days)))], i);
+          }),
+        );
+        ctx.putImageData(img, 0, 0);
+        const [w, s, e, n] = c.bbox;
+        L.imageOverlay(
+          canvas.toDataURL(),
+          [
+            [s, w],
+            [n, e],
+          ],
+          { className: "pixelated", interactive: false },
+        ).addTo(g);
+      }
+    }
+    if (c && plan.footprints) {
+      for (const f of c.footprints) {
+        L.geoJSON(f.geometry as GeoJSON.GeoJsonObject, {
+          style: { color: "#2a78d6", weight: 1.5, dashArray: "5 4", fill: false },
+        })
+          .bindTooltip(`${f.start_utc.slice(0, 16).replace("T", " ")} UTC · ${(f.platform ?? "").toUpperCase()} · ${f.orbit ?? ""}`)
+          .addTo(g);
+      }
+    }
+    if (plan.density) {
+      // Dots, so they stay legible over the days shading.
+      const most = Math.max(1, ...plan.density.cells.map((x) => x[2]));
+      for (const [lon, lat, hours] of plan.density.cells) {
+        const t = Math.log1p(hours) / Math.log1p(most);
+        L.circleMarker([lat, lon], {
+          radius: 1.5 + 2.5 * t,
+          stroke: false,
+          fillColor: "#6250d6",
+          fillOpacity: 0.35 + 0.6 * t,
+          interactive: false,
+        }).addTo(g);
+      }
+    }
+  }, [plan]);
 
   // Rectangle drawing: drag on the map while drawing mode is on.
   useEffect(() => {

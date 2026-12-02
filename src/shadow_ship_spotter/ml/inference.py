@@ -467,6 +467,8 @@ def detect(
                     )
                 )
 
+    det["shore_m"] = shore_distance(cover, det.row.to_numpy(), det.col.to_numpy())
+
     stage("writing results")
     radar_overlay = None
     if radar_png is not None:
@@ -488,6 +490,7 @@ def detect(
                 None if not np.isfinite(r.ais_distance_m) else round(float(r.ais_distance_m))
             ),
             match_level=getattr(r, "match_level", "position" if ais is not None else None),
+            shore_m=None if not np.isfinite(r.shore_m) else round(float(r.shore_m)),
         )
         if with_chips:
             props["chip_png_base64"] = reveal.chip_png(vv, int(r.row), int(r.col))
@@ -535,6 +538,29 @@ def detect(
         radar_overlay=radar_overlay,
     )
     return dict(type="FeatureCollection", features=features, metadata=meta)
+
+
+SHORE_MAX_PX = 50  # look for land up to 500 m away
+GRD_PIXEL_M = 10.0  # IW GRDH pixel spacing
+
+
+def shore_distance(cover: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray:
+    """Metres from each detection to the nearest WorldCover land pixel on the radar grid, or
+    NaN when there is none within 500 m (classes 0, no data, and 80, water, are not land)."""
+    out = np.full(len(rows), np.nan)
+    land = (cover != 0) & (cover != 80)
+    if not land.any():
+        return out
+    h, w = land.shape
+    for i, (r, c) in enumerate(zip(rows, cols, strict=True)):
+        r0, r1 = max(0, r - SHORE_MAX_PX), min(h, r + SHORE_MAX_PX + 1)
+        c0, c1 = max(0, c - SHORE_MAX_PX), min(w, c + SHORE_MAX_PX + 1)
+        yy, xx = np.nonzero(land[r0:r1, c0:c1])
+        if len(yy):
+            d = np.hypot(yy + r0 - r, xx + c0 - c).min() * GRD_PIXEL_M
+            if d <= SHORE_MAX_PX * GRD_PIXEL_M:
+                out[i] = d
+    return out
 
 
 CELL_DEG = 0.01  # GFW presence grid

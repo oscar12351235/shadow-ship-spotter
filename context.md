@@ -180,6 +180,30 @@ Satellites:
 - **Not available:** VIIRS (403 with this token). NISAR is public but would need a new
   L-band detector.
 
+**Evaluating detections beyond AIS, 2 December 2026.** [Evaluating detections](docs/evaluating_detections.md)
+
+A reveal off Pingtan (27 November, 21:51 UTC) matched 1 of 113 detections to AIS.
+- **GFW's detector saw the same thing:** 39 vessels on that pass, 0 matched to AIS vessel by
+  vessel; our detections cover all 39.
+- **The hour matters:** in that strip GFW matched 0 of 198 detections on the 21:51 UTC passes and
+  56% on the 10:00 UTC passes.
+- **The place matters:** GFW's AIS-matched share ranges from 95% in the North Sea to 0% off Hainan.
+- **Our false positives on that coast:** aquaculture lines, bridge piers, islets and coastline
+  (385 of 721 budget-queue detections within 500 m of land on the daytime pass).
+- **Correction:** cell-level presence misses moving vessels; it matched 19 of 37 vessels that
+  GFW matched.
+
+Each reveal now adds evidence beyond AIS:
+- a fixed-structure check against two other passes (30 m; 55% of budget detections persist,
+  against 1.2% by chance);
+- GFW's detections of the same pass, with GFW's vessel-level AIS matches adopted;
+- the AIS share to expect for the place and hour;
+- a one-line reading of all of these.
+
+The detector is judged on labelled data and against GFW's independent detector; AIS tells which
+detections are publicly identified. The map also gained planning layers (Sentinel-1 days imaged,
+footprints, AIS density), an observation export (zip with `summary.md`) and a queue explanation.
+
 The historical Hainan study returned two 80 × 80 raw-DN windows and 231 WGS84 parent
 control points. Both windows replayed offline with their original retrieval receipts.
 The viewport contained six GFW predictions and zero selected LSEG reports in the acquisition

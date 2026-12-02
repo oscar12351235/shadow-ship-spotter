@@ -20,6 +20,9 @@ uv run --locked --extra ml --extra api python run.py --online serve --port 8000
 | `POST /api/detections` `{scene, bbox, ais: "none" \| "danish" \| "gfw-presence", chips}` | Queue a detection (202). Returns the job, or an immediately finished cached job for a repeated request |
 | `GET /api/jobs/{id}` | `queued`, `running`, `done` or `failed`, the current stage, the result URL and any error |
 | `GET /api/detections/{key}` | The GeoJSON result (`sss-detections/1`) |
+| `GET /api/detections/{key}/export.zip` | The observation as `summary.md`, `detections.csv`, `observation.geojson`, `chips/` (budget queue) and `radar.png`; a copy is kept under `data/processed/exports/` |
+| `GET /api/coverage?bbox=...&date=...&days=7` | Sentinel-1 acquisition days per grid cell over a view of up to 30°, and the footprints on the date, from one catalogue search |
+| `GET /api/context/ais-density?bbox=...&date=...` | GFW AIS presence that day on its 0.1° grid (vessel-hours per cell) |
 | `GET /api/detections/{key}/radar.png` | The zone's VV radar image (RGBA PNG, transparent outside the acquisition); its bounds are in `metadata.radar_overlay` |
 | `GET /api/ais?scene=...&bbox=...&source=danish` | Danish AIS positions within ±30 minutes of the overpass, in the provider-neutral contract, for the layer shown before "Reveal". A day not yet read answers `available: false` with `fetch_on_reveal: true`: the job reads it. Outside Danish waters it answers "insufficient AIS information" |
 | `GET /api/context/gfw-events?bbox=...&start=...&end=...&kinds=fishing,gaps` | GFW AIS-derived events (at most 31 days), as context |
@@ -35,9 +38,15 @@ uv run --locked --extra ml --extra api python run.py --online serve --port 8000
 4. searching radar peaks;
 5. scoring candidates;
 6. matching AIS, or comparing with AIS presence (only when AIS is requested); a Danish day not yet on disk adds "reading Danish AIS (N of M MB)";
-7. writing results.
+7. writing results;
+8. evidence beyond AIS (`evidence: true`, the default; online only):
+   - "other pass 1 of 2 (date): …": detection on up to two other passes within 30 days, cached as their own results;
+   - reading GFW's detections of this pass;
+   - estimating the AIS share to expect here.
 
-Results are cached under `data/processed/detections/api/`, keyed by product, box, AIS source, patch option and model digest. Identical requests share one job.
+   A failing evidence step is recorded in `metadata.evidence_errors` and never fails the job. See [evaluating detections](evaluating_detections.md).
+
+Results are cached under `data/processed/detections/api/`, keyed by product, box, AIS source, patch option, evidence option and model digest. Identical requests share one job.
 
 **Measured on 1 December 2026:**
 

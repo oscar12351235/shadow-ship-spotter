@@ -10,6 +10,11 @@ Endpoints (all JSON, under ``/api``):
 - ``GET  /jobs/{id}``: state (queued, running, done, failed), current stage, result URL.
 - ``GET  /detections/{key}``: the GeoJSON (``sss-detections/1``, see ``docs/inference.md``).
 - ``GET  /detections/{key}/radar.png``: the box's VV radar image (bounds in the GeoJSON).
+- ``GET  /detections/{key}/export.zip``: the observation as summary.md, CSV, GeoJSON, chips and
+  radar image (a copy is kept under ``data/processed/exports/``).
+- ``GET  /coverage?bbox=...&date=...&days=7``: Sentinel-1 acquisition days per grid cell over the
+  view, and the footprints on the date, to plan a zone.
+- ``GET  /context/ais-density?bbox=...&date=...``: GFW AIS presence on its 0.1° grid that day.
 - ``GET  /ais?scene=...&bbox=...&source=danish``: AIS positions around the overpass in the
   provider-neutral contract, for the layer shown before "Reveal".
 - ``GET  /context/gfw-events?bbox=...&start=...&end=...``: GFW AIS-derived events (context only).
@@ -39,7 +44,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, field_validator
 
 from ..data.contracts import Bounds, Interval, SourceError, sensing_interval
@@ -47,6 +52,7 @@ from ..data.download import file_hash
 from ..paths import DATA_DIR, REPO_ROOT
 
 RESULTS = "processed/detections/api"
+EXPORTS = "processed/exports"
 AIS_CACHE = "processed/detections/api-ais"
 # Danish Maritime Authority day files available locally, pinned by digest.
 DANISH_DAYS = {
@@ -76,6 +82,8 @@ class DetectRequest(BaseModel):
     bbox: tuple[float, float, float, float]
     ais: Literal["none", "danish", "gfw-presence"] = "none"
     chips: bool = True
+    # Persistence against other passes, GFW's detections of the same pass, expected AIS share.
+    evidence: bool = True
 
     @field_validator("bbox")
     @classmethod
@@ -108,8 +116,16 @@ def model_digest(data: Path) -> str:
 
 def request_key(req: DetectRequest, model: str) -> str:
     item = req.scene if req.scene.count("_") == 7 else req.scene.rsplit("_", 1)[0]
-    # "radar-v1": results include the radar image; older cached results are recomputed.
-    payload = [item, [round(v, 6) for v in req.bbox], req.ais, req.chips, model, "radar-v1"]
+    # "evidence-v1": results include the radar image and the evidence beyond AIS; older cached
+    # results are recomputed.
+    payload = [
+        item,
+        [round(v, 6) for v in req.bbox],
+        req.ais,
+        req.chips,
+        model,
+        "evidence-v1" if req.evidence else "radar-v1",
+    ]
     return hashlib.sha256(json.dumps(payload).encode()).hexdigest()[:16]
 
 
@@ -216,11 +232,54 @@ def ais_sources(data: Path, scene: str, bbox, online: bool) -> list[dict]:
     return out
 
 
+REFERENCE_DAYS = 30
+REFERENCE_PASSES = 2
+
+
+def reference_scenes(find, data: Path, scene: str, bbox, online: bool) -> list[Any]:
+    """Other Planetary Computer passes over the box within 30 days, most coverage first, then
+    nearest in time, one per day: the passes the fixed-structure check compares against."""
+    t = sensing_interval(scene).start
+    w, s, e, n = bbox
+    found = find(
+        data,
+        Bounds(west=w, south=s, east=e, north=n),
+        Interval(start=t - timedelta(days=REFERENCE_DAYS), end=t + timedelta(days=REFERENCE_DAYS)),
+        online=online,
+    )
+    hits = [
+        h
+        for h in found.hits
+        if h.scene.origin.source == "pc" and h.scene.time.start.date() != t.date()
+    ]
+    hits.sort(
+        key=lambda h: (
+            -round((getattr(h, "aoi_fraction", None) or 0) * 4),
+            abs((h.scene.time.start - t).total_seconds()),
+        )
+    )
+    out, days = [], set()
+    for h in hits:
+        if h.scene.time.start.date() not in days:
+            days.add(h.scene.time.start.date())
+            out.append(h)
+        if len(out) == REFERENCE_PASSES:
+            break
+    return out
+
+
 class Jobs:
     """One worker; identical requests share one job; results persist on disk."""
 
-    def __init__(self, data: Path, online: bool, detect_fn: Callable[..., dict]):
+    def __init__(
+        self,
+        data: Path,
+        online: bool,
+        detect_fn: Callable[..., dict],
+        discover_fn: Callable[..., Any] | None = None,
+    ):
         self.data, self.online, self.detect_fn = data, online, detect_fn
+        self.discover_fn = discover_fn
         self.jobs: dict[str, Job] = {}
         self.by_key: dict[str, str] = {}
         self.lock = threading.Lock()
@@ -284,6 +343,8 @@ class Jobs:
             )
             if result.get("metadata", {}).get("radar_overlay"):
                 result["metadata"]["radar_overlay"]["url"] = f"/api/detections/{job.key}/radar.png"
+            if req.evidence and result.get("metadata", {}).get("state") != "no_imagery":
+                self._evidence(req, result, progress)
             write(result, self.result_path(job.key))
             job.state, job.result_url = "done", f"/api/detections/{job.key}"
         except (SourceError, ValueError) as exc:
@@ -294,6 +355,91 @@ class Jobs:
             traceback.print_exc()
         finally:
             job.finished_utc = datetime.now(UTC).isoformat(timespec="seconds")
+
+    def _reference(self, scene: str, bbox, progress: Callable[[str], None]) -> dict:
+        """Another pass's detections over the same box (no AIS, no patches), cached."""
+        from ..ml.inference import write
+
+        req = DetectRequest(scene=scene, bbox=bbox, ais="none", chips=False, evidence=False)
+        path = self.result_path(request_key(req, model_digest(self.data)))
+        if path.exists():
+            return json.loads(path.read_text())
+        result = self.detect_fn(
+            self.data,
+            scene,
+            tuple(bbox),
+            ais=None,
+            online=self.online,
+            with_chips=False,
+            progress=progress,
+            radar_png=None,
+            presence=None,
+        )
+        write(result, path)
+        return result
+
+    def _evidence(self, req: DetectRequest, result: dict, progress: Callable[[str], None]) -> None:
+        """Persistence against other passes, GFW's detections of the same pass, and the AIS
+        share to expect (``ml.evidence``). A failing step is recorded, never fatal."""
+        from ..data import gfw
+        from ..ml import evidence
+        from ..ml.inference import cell_match_m
+
+        meta = result["metadata"]
+        errors: dict[str, str] = {}
+        if not self.online or self.discover_fn is None:
+            meta["evidence"] = dict(skipped="the server is offline")
+            return
+        acquired = datetime.fromisoformat(meta["acquisition_utc"][0])
+        lat = (req.bbox[1] + req.bbox[3]) / 2
+        try:
+            progress("finding other passes for the fixed-structure check")
+            refs = reference_scenes(self.discover_fn, self.data, req.scene, req.bbox, True)
+            loaded = []
+            for i, h in enumerate(refs, 1):
+                tag = f"other pass {i} of {len(refs)} ({h.scene.time.start.date()})"
+
+                def stage(text: str, tag: str = tag) -> None:
+                    progress(f"{tag}: {text}")
+
+                loaded.append(self._reference(h.scene.id, req.bbox, stage))
+            evidence.persistence(
+                result, [r for r in loaded if r["metadata"].get("state") != "no_imagery"]
+            )
+        except Exception as exc:  # noqa: BLE001 - recorded in the result
+            errors["persistence"] = f"{type(exc).__name__}: {exc}"
+        try:
+            progress("reading GFW's detections of this pass")
+            cells = gfw.detections("sar", req.bbox, *evidence.same_day(acquired))
+            summary = evidence.gfw_corroboration(result, cells, cell_match_m(lat))
+            if not cells and (datetime.now(UTC) - acquired).days < 6:
+                summary["note"] = "GFW usually publishes a pass's detections 3 to 5 days later"
+        except Exception as exc:  # noqa: BLE001
+            errors["gfw_same_pass"] = f"{type(exc).__name__}: {exc}"
+            meta["gfw_same_pass"] = dict(available=False)
+        try:
+            progress("estimating the AIS share to expect here")
+            hist = [
+                c
+                for a, b in evidence.window_before(acquired)
+                for c in gfw.detections("sar", req.bbox, a, b)
+            ]
+            w, s, e, n = req.bbox
+            start = acquired - timedelta(days=evidence.EXPECTATION_DAYS)
+            found = self.discover_fn(
+                self.data,
+                Bounds(west=w, south=s, east=e, north=n),
+                Interval(start=start, end=acquired + timedelta(hours=1)),
+                online=True,
+            )
+            passes = sorted({h.scene.time.start for h in found.hits})
+            meta["ais_expectation"] = evidence.ais_expectation(
+                hist, passes, acquired, evidence.EXPECTATION_DAYS
+            )
+        except Exception as exc:  # noqa: BLE001
+            errors["ais_expectation"] = f"{type(exc).__name__}: {exc}"
+        if errors:
+            meta["evidence_errors"] = errors
 
 
 def create_app(
@@ -315,8 +461,8 @@ def create_app(
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
-    jobs = Jobs(data, online, detect_fn or detect)
     find = discover_fn or discover
+    jobs = Jobs(data, online, detect_fn or detect, find)
     app.state.jobs = jobs
 
     @app.get("/api/health")
@@ -400,6 +546,65 @@ def create_app(
         if not key.isalnum() or len(key) != 16 or not jobs.radar_path(key).exists():
             raise HTTPException(404, "unknown radar image")
         return FileResponse(jobs.radar_path(key), media_type="image/png")
+
+    @app.get("/api/detections/{key}/export.zip")
+    def export(key: str) -> Response:
+        from .export import observation_zip
+
+        if not key.isalnum() or len(key) != 16 or not jobs.result_path(key).exists():
+            raise HTTPException(404, "unknown result")
+        result = json.loads(jobs.result_path(key).read_text())
+        payload = observation_zip(result, key, jobs.radar_path(key))
+        day = (result["metadata"].get("acquisition_utc") or ["undated"])[0][:10]
+        name = f"observation-{day}-{key}.zip"
+        # A copy stays in the repository's data folder, so the observation can be discussed later.
+        copy = data / EXPORTS / name
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_bytes(payload)
+        return Response(
+            payload,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
+    @app.get("/api/coverage")
+    def coverage_view(
+        bbox: Annotated[str, Query()],
+        day: Annotated[date, Query(alias="date")],
+        days: Annotated[int, Query(ge=0, le=15)] = 7,
+    ) -> dict:
+        from ..data.coverage import coverage
+
+        try:
+            return coverage(parse_bbox(bbox), day, days)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        except SourceError as exc:
+            raise HTTPException(502, f"catalogue unavailable: {exc}") from None
+
+    @app.get("/api/context/ais-density")
+    def ais_density(
+        bbox: Annotated[str, Query()],
+        day: Annotated[date, Query(alias="date")],
+    ) -> dict:
+        from ..data import gfw
+
+        w, s, e, n = parse_bbox(bbox)
+        if e - w > 30 or n - s > 30:
+            raise HTTPException(422, "zoom in: AIS density is computed for views up to 30 degrees")
+        try:
+            out = gfw.presence_density(
+                (w, s, e, n), day.isoformat(), (day + timedelta(days=1)).isoformat()
+            )
+        except SourceError as exc:
+            raise HTTPException(502, f"GFW presence unavailable: {exc}") from None
+        out["date"] = day.isoformat()
+        out["note"] = (
+            "GFW publishes AIS presence about five days late"
+            if (date.today() - day).days < 6 and not out["cells"]
+            else None
+        )
+        return out
 
     @app.get("/api/ais")
     def ais(

@@ -289,3 +289,23 @@ def test_sources_and_gfw_detection_endpoints(client, monkeypatch):
     assert client.get(f"/api/context/gfw-detections?kind=viirs&{q}").status_code == 422
     long = "bbox=114,10,115,11&start=2026-08-01&end=2026-10-31"
     assert client.get(f"/api/context/gfw-detections?kind=sar&{long}").status_code == 422
+
+
+def test_export_zip_and_evidence_flag_in_the_cache_key(client, tmp_path):
+    job = client.post(
+        "/api/detections", json=dict(scene=SCENE, bbox=[110.2, 18.2, 110.7, 18.6])
+    ).json()
+    done = wait(client, job["id"])
+    key = done["result_url"].rsplit("/", 1)[1]
+    r = client.get(f"/api/detections/{key}/export.zip")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    import io
+    import zipfile
+
+    names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
+    assert "summary.md" in names and "detections.csv" in names
+    assert list((tmp_path / "processed/exports").glob("observation-*.zip"))
+    assert client.get("/api/detections/0000000000000000/export.zip").status_code == 404
+    with_evidence = api.DetectRequest(scene=SCENE, bbox=(110.2, 18.2, 110.7, 18.6))
+    without = api.DetectRequest(scene=SCENE, bbox=(110.2, 18.2, 110.7, 18.6), evidence=False)
+    assert api.request_key(with_evidence, "m") != api.request_key(without, "m")

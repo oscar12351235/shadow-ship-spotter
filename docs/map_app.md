@@ -22,6 +22,12 @@ While changing the frontend, run `cd frontend && npm run dev` as well and open h
 ## What the user does
 
 1. **Area.** The visible map area is used by default, or the user draws a zone; a drawn zone takes precedence. The panel shows the size. Areas above 60 km per side are refused with a message: the backend processes one radar window of at most about 80 km, and a tilted swath needs margin.
+   - **Plan the zone with coverage:** three layers for the map view and the chosen date help place a zone where data exists:
+     - **Sentinel-1 days imaged, ±7 days:** one blue hue, darker for more days. Uncoloured sea is not imaged in that period.
+     - **Footprints on the date.**
+     - **AIS data that day:** GFW presence on its 0.1° grid, drawn as purple dots.
+
+     They follow the map, for views up to 30° across. Where radar is imaged but AIS is sparse, expect few AIS matches.
 2. **Date and acquisition.**
    - **Find imagery** lists the Sentinel-1 acquisitions for that date and area, each with its UTC time and coverage. Their footprints are drawn on the map.
    - A strip of 15 days outlines the days with Sentinel-1 imagery. A purple dot marks days with Global Fishing Watch (GFW) Sentinel-2 vessel detections. These are often days without radar, and include the open sea that Sentinel-1 does not image.
@@ -42,12 +48,30 @@ While changing the frontend, run `cd frontend && npm run dev` as well and open h
    - The backend writes the image with each result, so cached results include it.
 6. **Inspect.**
    - **Counts:** AIS-visible vessels (or, at cell level, presence cells in the overpass hour), detections, and each status. A cell-level result says so, and states what "matched" and "unmatched" mean there.
-   - **Queue switch:** the budget queue is the default, with the high-recall queue available.
+   - **Evidence beyond AIS:**
+     - the AIS share to expect here (GFW, last 60 days, at this time of day and on all passes);
+     - the AIS share among this queue's moving detections;
+     - GFW's radar model on the same pass (vessels found, matched to AIS by GFW, how many we detected);
+     - the fixed-structure check against other passes;
+     - a one-sentence **Reading**: whether the AIS share is normal for the place and hour, and how many unmatched detections GFW corroborates.
+
+     See [evaluating detections](evaluating_detections.md).
+   - **Queue switch:** the budget queue is the default, with the high-recall queue available. "What are the two queues?" explains them with the measured recall and false-alert rate of each.
+   - **Export observation (.zip):** `summary.md` (what, how, counts, evidence, budget-queue table), every detection as CSV and GeoJSON, the radar patches and the radar image. A copy is kept under `data/processed/exports/`; quoting the observation id is enough to discuss it.
    - **Layer toggles:** detections, AIS, and GFW detections. GFW's layer is labelled "matched to AIS by GFW", never as an AIS feed.
-   - **Evidence panel:** clicking a detection shows its radar patch, status and reason, position, imaging time, model, score, rank and queue, radar contrast, any matched MMSI and distance, and whether the result was computed now or loaded from an earlier run.
+   - **Evidence panel:** clicking a detection shows:
+     - its radar patch, status and reason;
+     - position, imaging time, model, score, rank and queue, and radar contrast;
+     - any matched MMSI and distance;
+     - distance to shore, GFW's verdict for the same vessel, and whether it was seen on other passes;
+     - whether the result was computed now or loaded from an earlier run.
+
+     **Copy details** puts a plain-text summary on the clipboard; **Download JSON** saves the detection.
    - **Caution:** the backend's text beside unmatched detections stays visible with the results.
 
 ![Radar view of the North Sea zone: Sentinel-1 VV backscatter with the detections and AIS on top](figures/map_app_radar.png)
+
+![Planning layers over Pingtan: Sentinel-1 days imaged (blue), the footprints on the date, and AIS data (purple dots)](figures/map_app_planning.png)
 
 ![Pearl River estuary, 27 November 2026: detections compared with GFW AIS presence at cell level](figures/map_app_cell_level.png)
 
@@ -65,6 +89,7 @@ The page accepts URL parameters, so a teammate can open a specific case:
 | `date=YYYY-MM-DD` | Searches imagery for that date straight away |
 | `scene=<ESA product>` | Selects that acquisition |
 | `ais=danish\|gfw-presence\|none` | Chooses the AIS source, when it applies |
+| `plan=days,footprints,density` | Turns on the planning layers |
 | `reveal=1` | Runs "Reveal hidden vessels" once the acquisition's AIS sources are known |
 | `detection=<id>` | Opens that detection's evidence |
 

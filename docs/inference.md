@@ -41,7 +41,7 @@ A GeoJSON `FeatureCollection` of points. Every feature's `properties.kind` says 
 
 | `kind` | Properties |
 |---|---|
-| `detection` | `id`, `queue` (`budget` or `high_recall`), `rank`, `score`, `radar_contrast`, `imaged_utc`, `status` (`matched`, `unmatched`, `fixed_structure`, `insufficient`), `status_reason`, `ais_mmsi`, `ais_distance_m`, `match_level` (`position`, `cell` or null), `chip_png_base64` (VV patch, 480 m across, 48 × 48 px) |
+| `detection` | `id`, `queue` (`budget` or `high_recall`), `rank`, `score`, `radar_contrast`, `imaged_utc`, `status` (`matched`, `unmatched`, `fixed_structure`, `insufficient`), `status_reason`, `ais_mmsi`, `ais_distance_m`, `match_level` (`position`, `cell`, `gfw-vessel` or null), `shore_m` (metres to WorldCover land, null beyond 500 m), `chip_png_base64` (VV patch, 480 m across, 48 × 48 px); the backend adds `persistence` (`passes_checked`, `seen_on`) and `gfw` (`detected`, `matched_to_ais`, `flag`, `cell_distance_m`) |
 | `ais_vessel` | `mmsi`, `name`, `ship_type`, `sog_kn`, `cog_deg`, `position` (`interpolated`, `dead_reckoned`, `stale`), `report_gap_s`, `detected` |
 | `gfw_prediction` | `gfw_category` (GFW's own AIS matching), `gfw_length_m`, `our_detection_within_200m` |
 
@@ -53,6 +53,7 @@ The top-level `metadata` object holds:
 - **Provenance:** `inputs`, with the window file digests, WorldCover tiles, geoid and whether the infrastructure layer was used.
 - **Comparison layers:** `ais` and `gfw_reference` (counts by GFW category).
   - `ais` for position-level AIS gives the source file and digest, its provenance, counts and gate.
+  - The backend adds `persistence`, `gfw_same_pass` and `ais_expectation` ([evaluating detections](evaluating_detections.md)).
   - `ais` for cell level gives `level: "cell"`, the source, `cells_in_area` (presence cells in the box in the overpass hour), `cells_with_margin` (including the 0.2° margin used for reception) and `match_radius_m`.
 - **Counts:** `counts`, per status.
 - **Radar image:** `radar_overlay` (when requested). It gives the bounds, pixel size, band and dB range of the PNG written next to the result.

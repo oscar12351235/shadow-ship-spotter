@@ -35,7 +35,9 @@ The second, untouched acquisition is Sentinel-1D on 24 November 2026 (219 detect
 - 45 of 48 position-matched detections were cell-matched, and 53 of 158 position-unmatched detections were called cell-matched.
 - Of the 115 cell-unmatched detections, 105 were unmatched at position level, 7 insufficient, and 3 matched.
 
-Over both dates, 108 of 113 AIS-matched detections were cell-matched, and 5 of 211 cell-unmatched detections had an AIS match. Cell level is therefore conservative. It rarely calls an AIS vessel "unmatched", but it misses dark candidates that share a cell with AIS traffic in that hour.
+Over both dates, 108 of 113 AIS-matched detections were cell-matched, and 5 of 211 cell-unmatched detections had an AIS match.
+
+**Correction (2 December 2026): this agreement does not hold for moving traffic.** Off Pingtan, GFW matched 37 vessels to AIS vessel by vessel, and the cell-level comparison matched only 19 of them. The North Sea checks agreed because many of their vessels were moored or slow. Cell-level "unmatched" therefore overstates dark vessels where traffic moves. The application now takes GFW's vessel-level match wherever GFW's radar model saw the same vessel ([evaluating detections](evaluating_detections.md)).
 
 **GFW's coordinates are cell centres.** All 59 vessels that Danish AIS showed stationary in the overpass hour of 28 September 2020 fell inside a presence cell when the coordinates are read as centres; 43 did when read as lower-left corners.
 
