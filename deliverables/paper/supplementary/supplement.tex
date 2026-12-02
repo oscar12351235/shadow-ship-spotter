@@ -1,0 +1,274 @@
+\appendix
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\setcounter{table}{0}
+\setcounter{figure}{0}
+\begin{center}
+{\Large\bfseries Supplementary Material}
+\end{center}
+\small
+
+\section*{Engineered features}
+\begin{table}[H]
+\centering
+\caption{The 14 candidate features. $\beta_b$ is the mean water power in the 40--120-m ring (Eq.~\ref{eq:contrast}); the patch is the $11\times11$-pixel (110\,m) neighbourhood.}\label{tab:s-features}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Feature & Definition \\
+\midrule
+\texttt{vv\_point}, \texttt{vh\_point} & Single-pixel contrast $\kappa_b(p)=\sigma^0_b(p)/\beta_b(p)$ \\
+\texttt{vv\_patch}, \texttt{vh\_patch} & $3\times3$ contrast $\bar\kappa_b(p)$ \\
+\texttt{vv\_db}, \texttt{vh\_db} & Backscatter at the peak, $10\log_{10}\sigma^0_b(p)$ \\
+\texttt{local\_vv\_db}, \texttt{local\_vh\_db} & Median backscatter of the patch (local sea level, dB) \\
+\texttt{bright\_extent} & Second moment $\langle(x-\bar x)^2+(y-\bar y)^2\rangle$ of the excess-power weights, excess $=\max(0,\max_b(I_b-\mathrm{med}_b)-4\,\mathrm{dB})$ \\
+\texttt{elongation} & Anisotropy of the second-moment tensor, $\sqrt{(m_{xx}-m_{yy})^2+4m_{xy}^2}/(m_{xx}+m_{yy})$ \\
+\texttt{signal\_fraction} & Fraction of patch pixels with positive excess \\
+\texttt{mapped\_water} & Water flag at the peak (WorldCover, radar geometry) \\
+\texttt{water\_fraction} & Fraction of water pixels in the patch \\
+\texttt{neighbours\_200m} & Number of other candidates within 200\,m \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{Model configuration and selection}
+\begin{table}[H]
+\centering
+\caption{Hyper-parameters and their selection. All choices used the eight validation acquisitions only.}\label{tab:s-config}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Component & Configuration \\
+\midrule
+Candidate search & Ring radii 4--12 px; proposal floor $s_0\ge2.25$; local maximum in $7\times7$; $\ge$35\% valid ring; suppression radius 8 px \\
+GBDT capacity trials & (trees, depth, learning rate) = (64, 3, 0.08): 63.7; (200, 3, 0.08): 61.4; (200, 5, 0.05): 54.4; \textbf{(400, 5, 0.05): 53.1} additional alerts / 100\,km$^2$ at 90\% validation recall \\
+GBDT training & Binomial deviance, zero initialisation, min.\ 8 samples per leaf, class masses 0.5/0.1/0.4 per acquisition; 2,281 vessel, 885 non-vessel, 174,000 background rows from 29 acquisitions \\
+CNN & Input $5\times32\times32$; conv blocks 16--32--64 with BN and ReLU, $2\times2$ max pooling; GAP$\oplus$GMP $\to$ FC 64 $\to$ dropout 0.2 $\to$ 1; $\approx8.1\times10^4$ parameters \\
+CNN training & Weighted BCE; AdamW, weight decay $10^{-4}$; one-cycle schedule, max.\ LR $2\times10^{-3}$; batch 256; 12 epochs; horizontal and vertical flips; seed 4104; about 18 min on CPU \\
+Selection & Epoch and blend weight by fewest additional alerts at 90\% validation recall: epoch 11, $\alpha=0.25$; pre-filter retaining 97\% of validation vessels \\
+Queues & High-recall: 90\% validation recall; budget: 5 additional alerts / 100\,km$^2$ on validation \\
+AIS correlation & Interpolation if reports $\le$10 min apart; dead reckoning $\le$3 min; gate 300\,m; reception: vessel with median interval $\le$60\,s within 10\,km; infrastructure radius 150\,m; persistence radius 30\,m, 2 acquisitions within 30 days \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{Development test sets}
+\begin{table}[H]
+\centering
+\caption{Results before the public test (reported in the project documentation). Recall (\%), additional alerts per 100\,km$^2$.}\label{tab:s-devtest}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & GBDT & CNN alone & Blend \\
+\midrule
+Validation (8 acq., 666 vessels): high-recall queue & 90.1, 53.1 & 90.1, 26.5 & 90.1, 25.5 \\
+Validation: recall at 5 alerts / 100\,km$^2$ & 52.7 & 55.3 & 61.3 \\
+Untouched test (5 acq., 414 vessels): high-recall queue & 95.4, 33.4 & 95.4, 17.1 & 95.4, 16.0 \\
+Untouched test: budget queue & 65.2, 3.0 & 62.6, 2.7 & 72.5, 3.0 \\
+Previously reported test (3 acq., 352 vessels): high-recall queue & 97.2, 55.2 & 94.3, 30.5 & 95.2, 29.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{Public test: counts and regions}
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Alert composition of the frozen queues on the public test. TP: associated with a reviewed vessel; FN: reviewed vessels not recovered; FP$_{\mathrm{rev}}$: associated with a reviewed non-vessel; FP$_{\mathrm{unrev}}$: no reviewed object (may contain vessels). True negatives are undefined for candidate ranking.}\label{tab:s-counts}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Ranker & Queue & Alerts & TP & FN & FP$_{\mathrm{rev}}$ & FP$_{\mathrm{unrev}}$ & $P$ / $F_1$ (lower bounds) \\
+\midrule
+Contrast rule & high-recall & 584,744 & 9,953 & 1,798 & 3,944 & 570,847 & 0.017 / 0.033 \\
+ & budget & 20,204 & 2,930 & 8,821 & 1,005 & 16,269 & 0.145 / 0.183 \\
+GBDT & high-recall & 221,342 & 10,326 & 1,425 & 3,687 & 207,329 & 0.047 / 0.089 \\
+ & budget & 25,390 & 5,951 & 5,800 & 1,113 & 18,326 & 0.234 / 0.321 \\
+CNN alone & high-recall & 107,309 & 10,045 & 1,706 & 3,363 & 93,901 & 0.094 / 0.169 \\
+ & budget & 21,135 & 6,208 & 5,543 & 879 & 14,048 & 0.294 / 0.378 \\
+Blend & high-recall & 106,434 & 10,085 & 1,666 & 3,344 & 93,005 & 0.095 / 0.171 \\
+ & budget & 23,625 & 6,955 & 4,796 & 1,094 & 15,576 & 0.294 / 0.393 \\
+\bottomrule
+\end{tabular}
+\vspace{6pt}
+
+\caption{Recall (\%) at five additional alerts per 100\,km$^2$ by region, with 95\% scene-bootstrap intervals ($B=1{,}000$).}\label{tab:s-regions}
+\begin{tabular}{@{}lrrccc@{}}
+\toprule
+Region & Acq. & Vessels & Blend & GBDT & Contrast rule \\
+\midrule
+West Africa & 32 & 3,224 & 79.1 (69.0--88.6) & 73.8 (61.0--84.1) & 34.3 (28.8--40.8) \\
+Mediterranean and Adriatic & 35 & 3,509 & 65.1 (60.6--69.6) & 53.9 (49.4--59.4) & 18.2 (16.0--20.7) \\
+North Sea, Norway and Iceland & 64 & 5,018 & 51.9 (46.3--58.1) & 38.3 (33.6--44.0) & 27.0 (23.1--31.3) \\
+\bottomrule
+\end{tabular}
+\vspace{6pt}
+
+\caption{AIS gate sensitivity, North Sea, 28 September 2020 (76 AIS vessels in searched water; GBDT queues of the reproducible reveal). One-to-one matches to motion-corrected (uncorrected) AIS, and the mean (95th percentile) under the shifted-AIS null.}\label{tab:s-gate}
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+Gate (m) & 25 & 50 & 100 & 150 & 200 & 300 & 400 & 500 & 750 & 1000 \\
+\midrule
+High-recall, corrected & 22 & 37 & 47 & 55 & 60 & 64 & 68 & 73 & 76 & 76 \\
+High-recall, uncorrected & 21 & 36 & 46 & 54 & 58 & 62 & 67 & 73 & 76 & 76 \\
+High-recall, null mean (p95) & 0.3 (2) & 1.0 (5) & 2.9 (10) & 4.4 (13) & 6.0 (23) & 8.6 (31) & 11.2 (36) & 13.8 (39) & 20.3 (51) & 27.1 (59) \\
+Budget, corrected & 15 & 21 & 27 & 32 & 35 & 38 & 42 & 47 & 50 & 52 \\
+Budget, null mean (p95) & 0.1 (1) & 0.1 (1) & 0.3 (1) & 0.7 (3) & 1.0 (5) & 1.7 (8) & 2.3 (9) & 2.9 (13) & 4.5 (16) & 6.4 (22) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{Supplementary figures}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_training.pdf}
+\caption{CNN training and selection. \textbf{a}, Weighted cross-entropy on the training set by epoch. \textbf{b}, Additional alerts per 100\,km$^2$ needed for 90\% recall on the eight validation acquisitions, for each blend weight $\alpha$ on the GBDT score. \textbf{c}, Recall of the validation budget queue. The dashed line marks the selected epoch; the selected blend ($\alpha=0.25$) is drawn thicker.}
+\label{fig:training}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/fig_chips.png}
+\caption{VV patches (320\,m, $-25$ to 0\,dB) from three public-test acquisitions (West Africa, Mediterranean, North Sea): budget-queue detections associated with a reviewed vessel, the highest-scored false alerts, and reviewed vessels missed by the high-recall queue.}
+\label{fig:chips}
+\end{figure}
+
+\clearpage
+\section*{Sources consulted and verification status}
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{All references specified for the comparative review, consulted on 2 December 2026. Evidence type: PR, peer-reviewed; CB, competition benchmark; OS, open-source repository (author-reported); DOC, official documentation; PRES, presentation; HP, hackathon page.}\label{tab:s-sources}
+\begin{tabularx}{\textwidth}{@{}rl>{\raggedright\arraybackslash}Xl>{\raggedright\arraybackslash}X@{}}
+\toprule
+\# & Source & Verified bibliographic data & Type & Access and use \\
+\midrule
+1 & Park et al. & Sci.\ Adv.\ 6(30): eabb1197, 2020, doi:10.1126/sciadv.abb1197 & PR & Full text (PMC) \\
+2 & Paolo et al. & Nature 625: 85--91, 2024, doi:10.1038/s41586-023-06825-8 & PR & Full text (local PDF; publisher page behind login) \\
+3 & Paolo et al. (xView3-SAR) & NeurIPS 2022 Datasets and Benchmarks & PR/CB & Full text \\
+4 & Wang et al. & Remote Sens.\ 18(22): 3942, 2026, doi:10.3390/rs18223942 (full title begins ``Dark Vessel Detection Agent'') & PR & Full text \\
+5 & S{\o}rensen & PhD thesis, DTU Space, 2024, 184 pp. & Thesis & Metadata only; full text HTTP 403 \\
+6 & DarkWatch (Nimbus) & -- & HP & HTTP 403; not assessed \\
+7 & OceanGuard AI & Repository and SYSTEM\_DEEP\_DIVE.md (8 Oct 2026) & OS/HP & Repository read; Devpost HTTP 403 \\
+8 & Know Your Vessel & -- & HP & HTTP 403; not assessed \\
+9--13 & Ghost Hunter, SAMUDRANETRA AI, Fishy, DarkFleet, Pelagos & -- & HP & HTTP 403; not assessed \\
+14 & Copernicus notebook & CDSE notebook sample (Sentinel-2 + GFW) & DOC & Full page \\
+15 & xView3 first place & Khvedchenya (BloodAxe), GitHub, MIT licence & OS/CB & README; scores confirmed in source 3 \\
+16 & Global Fishing Watch & Map and user guide & DOC & User guide \\
+17 & Skylight (AI2) & Platform page and AIS-correlation help article & DOC & Full pages \\
+18 & Sat Tracker & gSulpizio/sat\_tracker, MIT licence, 19 commits & OS & README and structure \\
+19 & Kroodsma & ``Lights Reveal the Global Dark Fleet'', NOAA VIIRS workshop, 29--30 June 2022 & PRES & Text extracted \\
+20 & Girard (Skylight) & DCoC/JA High-Level Meeting, Dar es Salaam, 28 Nov 2024 & PRES & Text extracted \\
+21 & Lehmann (Starboard) & ``Technological innovations for detecting hidden vessels and activity'', 16 Nov 2022 & PRES & Text extracted \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{Comparison across all assessed systems}
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Comparison across all assessed systems. V: implemented and verified in this study or in the cited peer-reviewed/benchmark source; R: reported by the authors without independent verification; P: partial; --: not reported in the available evidence (not evidence of absence); n.a.: not applicable. Numerical results are not directly comparable across rows because datasets, label definitions, matching radii and metrics differ.}
+\label{tab:fullcomparison}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+System & Imagery and coverage & Detection model & AIS correlation & Validation & Reported performance \\
+\midrule
+\textbf{This study} & S1 GRD native geometry, VV+VH; any coastal S1 acquisition (V) & CFAR-type candidates ranked by GBDT (14 features) and CNN (5$\times$32$\times$32) (V) & Row-time interpolation, azimuth motion correction, one-to-one assignment, 300\,m; reception rule; persistence; independent-detector and expected-rate diagnostics (V) & Frozen single test, 131 acquisitions; scene bootstrap (V) & Recall 61.1\% at 5 extra alerts/100\,km$^2$; 85.8\% (frozen high-recall queue) \\
+\citet{paolo2024} & S1 (753,030 scenes) and S2, global coastal waters 2017--2021 (V) & Two-parameter CFAR + ResNet presence/length; ConvNeXt infrastructure and fishing classifiers (V) & Probabilistic AIS position rasters with recall model (V) & Held-out tiles; AIS-based recall estimation (V) & Presence F1 0.97; length $R^2$ 0.84; $>$70\% detection of 25-m vessels \\
+\citet{paolo2022xview3}; \citet{bloodaxe2021} & 991 S1 scenes, analysis-ready rasters (V) & Point detector, EfficientNet U-Net ensemble (12 models) (V) & Labels built from AIS correlation; not part of task (n.a.) & Hidden holdout, 237 scenes (V) & Aggregate 0.618; detection F1 0.770; near-shore F1 0.531 \\
+\citet{park2020} & PlanetScope, SkySat, S1/PALSAR-2/RADARSAT-2, VIIRS (V) & CNN on optical imagery for pair trawlers; radiance classes (V) & AIS extrapolation to image time (--) & Coast-guard counts (V) & Lower-bound counts; no detection metrics on page \\
+\citet{wang2026agent} & Gaofen-6 optical, Pearl River Estuary (V) & YOLO11n-OBB fine-tuned (V) & $\pm$10\,min, adaptive radius from 500\,m; trajectory recheck; LLM screening (V) & Detector validation; blind review of 120 cases (V) & Precision 84.8\%, recall 78.0\% (detector) \\
+\midrule
+sat\_tracker \citep{sattracker} & S1 GRD via CDSE (R) & xView3 second-place model (R) & Dead reckoning, Hungarian, 1\,km (R) & -- & -- \\
+Copernicus notebook \citep{copernicus_notebook} & S2 L2A (V) & NIR/SWIR thresholding (V) & GFW hourly presence, $\pm$1\,h, 1\,km, greedy (V) & -- & Example: 12 detections, 7 matched \\
+OceanGuard AI \citep{oceanguard} & GFW SAR presence; S1 chips (R) & YOLO11n fine-tuned on HRSID (R) & Not implemented in code examined (--) & Author evaluation on xView3 (R) & Recall 30.9--42.2\% on xView3 (R) \\
+Seven other hackathon projects & not assessed (pages inaccessible) & not assessed & not assessed & not assessed & not assessed \\
+\midrule
+GFW platform \citep{gfw_userguide} & S1 SAR, VIIRS, infrastructure (V) & CFAR refined with ML (R) & Matched/unmatched labels; probabilistic VIIRS matching (R) & Peer-reviewed methods (V) & $>$85\% of VIIRS detections lack AIS \\
+Skylight \citep{skylight_correlation} & S1, S2, Landsat, night lights, commercial (R) & -- & Nearest in time and space within 1,500\,m; re-checks over 10 days (R) & -- & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{Data and detection}
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Data acquisition and vessel detection. Legend as in Table~\ref{tab:comparison}.}\label{tab:s-detection}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & This study & Paolo et al.\ 2024 & xView3 winner & Wang et al.\ 2026 & sat\_tracker / OceanGuard / Copernicus \\
+\midrule
+Sensors & S1 GRD VV+VH (V) & S1 + S2 (V) & S1 VV+VH (V) & Gaofen-6 PMS (V) & S1 (R) / S1 chips, GFW (R) / S2 (V) \\
+Resolution & 10\,m pixel spacing & 10\,m (S1), 10\,m (S2) & 10\,m & 2\,m pan, 8\,m MS & 10\,m / 10\,m / 10\,m \\
+Temporal & Any S1 date; 6-day coastal revisit (S1C/D) & 2017--2021 & 2020 & Selected dates & On demand / on demand / scene \\
+Coverage & Coastal S1 footprints worldwide; labelled in 3 regions & Global coastal waters (V) & xView3 regions & Pearl River Estuary & User AOI \\
+Automation & Discovery, download, detection, correlation automated (V) & Large-scale pipeline (V) & Inference script (V) & Pipeline (V) & Partial (R) \\
+Raw input & $5\times32\times32$ patch; 14 engineered features & $80\times80$ dual-band tiles & 2-channel full scene & $600\times600$ RGB tiles & varies \\
+Training data & 29 acq., 2,281 vessels & AIS-matched and expert labels & xView3 validation (training split unused) & 799 tiles & pretrained / HRSID / none \\
+Detection & Candidates + learned ranking (V) & CFAR + ConvNet (V) & Dense point detection (V) & YOLO11n-OBB (V) & xView3 2nd place / YOLO11n / threshold \\
+Classification, length & No & Vessel/infrastructure, fishing, length (V) & Vessel, fishing, length (V) & No & Length (R) / no / plausibility flag \\
+False-positive reduction & Learned ranking; persistence; infrastructure; independent detector (V) & ConvNet presence; composites for infrastructure (V) & Model ensemble (V) & Dedup; rules; LLM review (V) & Manual review (R) / -- / size flag \\
+Generalisation test & 131 untouched acquisitions (V) & Held-out tiles (V) & Hidden holdout (V) & Validation split & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{AIS correlation}
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{AIS correlation and identification of untracked vessels.}\label{tab:s-ais}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & This study & Paolo et al.\ 2024 & Wang et al.\ 2026 & Skylight & sat\_tracker / Copernicus \\
+\midrule
+Time alignment & AIS at imaging time of each row (V) & Probability rasters around image time (V) & $\pm$10\,min; $\pm$2\,h trajectories (V) & Closest in time (R) & Dead reckoning / $\pm$1\,h presence \\
+Interpolation & Linear ($\le$10 min) or dead reckoning ($\le$3 min) (V) & Probabilistic (V) & Interpolation, gap $\le$30 min (V) & -- & Dead reckoning / none \\
+Motion correction & Azimuth offset $-Rv_r/V$, verified (V) & -- & -- & -- & -- \\
+Assignment & One-to-one, max cardinality then min distance (V) & Likelihood-based (V) & Radius and heading rules (V) & Nearest (R) & Hungarian / greedy \\
+Threshold & 300\,m (sensitivity and null reported) & Probabilistic & 500\,m adaptive & 1,500\,m & 1\,km / 1\,km \\
+Missing AIS & Reception rule $\Rightarrow$ insufficient (V) & Recall model (V) & Recheck window up to 6\,km & Re-checks for 10 days (R) & -- \\
+Categories & matched / unmatched / fixed / insufficient & publicly tracked / not & explainable / tasks by priority & correlated / dark & verified / AIS-only / dark \\
+Confidence & Graded evidence (persistence, corroboration, expected rate) & Match probabilities (V) & Evidence scores; LLM priority & -- & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{Validation and software}
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Scientific validation and operational capabilities.}\label{tab:s-validation}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & This study & Peer-reviewed state of the art & Open prototypes & Operational platforms (GFW, Skylight) \\
+\midrule
+Ground truth & Reviewed xView3 labels in native GRD grid & Expert labels, AIS matches (V) & Public datasets (R) & Methods published by GFW (V) \\
+Split & Acquisition-level; frozen single test & Tile/grid-cell folds; holdout & Mostly not reported & n.a. \\
+Metrics & Recall vs alerts/100\,km$^2$; credited P, $F_1$; regional & F1, accuracy, $R^2$; mAP (optical) & mAP, recall (R) & -- \\
+Uncertainty & Scene bootstrap, paired & Bootstrap for trends (Paolo 2024); Wilson CI (Wang 2026) & Wilson CI planned (OceanGuard) & -- \\
+Ablation / attribution & Blend parts; permutation; occlusion; channel ablation & Model comparisons & -- & -- \\
+Sensitivity & AIS gate with null; persistence radius & Detection rate by length & -- & -- \\
+Interface & Map, area and date, coverage planning, radar overlay, AIS overlay, evidence, export (V) & n.a. & Map, review tools (R) & Map, alerts, history, API (R) \\
+MPA and risk & No & n.a. & OceanGuard: MPA overlap (R) & Platform features (R) \\
+Reproducibility & Pinned inputs, frozen models, 148 tests & Data and code released (V) & Code available & Closed or partially open \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{Contribution statement}
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+Member & Contributions & Signature \\
+\midrule
+{[Name 1]} & {[to be completed by the group]} & \\
+{[Name 2]} & {[to be completed by the group]} & \\
+{[Name 3]} & {[to be completed by the group]} & \\
+{[Name 4]} & {[to be completed by the group]} & \\
+{[Name 5]} & {[to be completed by the group]} & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{Use of AI tools}
+\noindent [To be confirmed by the group.] Claude Code (Anthropic) was used to write and test code for data access, calibration, candidate search, model training and evaluation, the AIS adapters, the application, the bootstrap and attribution analyses, the figures, and drafts of documentation and of this report; ChatGPT and Codex (OpenAI) were used for planning and review. Representative prompts included requests to perform the GRD label alignment and radiometric checks, to run the public test, to obtain AIS data and more frequent imagery, to investigate low AIS match rates, to implement attribution and confidence intervals, and to restructure this report as a research paper with a verified literature review. Outputs were checked by automated tests (148 Python, 5 frontend), by reproduction from pinned inputs, by independent cross-checks (streamed AIS identical to the pinned archive file; detections against GFW's detector), by freezing models before the final test, and by visual inspection of imagery and figures. Recomputation identified and corrected one earlier reporting error: the equal-recall advantage over the GBDT, first read from a coarse curve as 36--47\%, is 33--42\% with exact cut-offs.

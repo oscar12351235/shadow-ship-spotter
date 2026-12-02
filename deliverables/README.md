@@ -6,7 +6,8 @@ Deadline: **2 December 2026, 23:59 Paris time**, one `.zip` per group. A late su
 
 | Deliverable | File | Source |
 |---|---|---|
-| Report: 8 pages, plus a 3-page appendix | `out/report.pdf` (Word copy for text edits: `out/report.docx`, without figures) | `report/report.md`, `report/style.css` |
+| Report: research paper, body pp. 1–10, references p. 11, supplementary pp. 12–17 | `out/report.pdf` | `paper/main.tex`, `paper/sections/`, `paper/supplementary/`, `paper/references.bib`; figures from `paper/scripts/make_figures.py` |
+| Compliance audit and traceability | `paper/COMPLIANCE.md` | — |
 | Sales deck, 9 slides | `out/sales_deck.pdf` | `slides/sales.html` |
 | Quant deck, 9 slides | `out/quant_deck.pdf` | `slides/quant.html` |
 | Code, data pins, frozen models, results | inside the zip, under `code/` | every git-tracked file, plus `data/processed/ml-pilot/v3/` models and results |
@@ -19,13 +20,13 @@ The zip was checked from a fresh unzip:
 ## What the group must still do
 
 1. **Names and group number.** Replace the placeholders:
-   - `Group [__]` and `[Member …]` in `report/report.md` (title block and Appendix D);
+   - `Group [__]` and `[Member …]` in `paper/main.tex` (title block) and `[Name …]` in `paper/supplementary/supplement.tex` (contribution statement);
    - the same placeholders on the first slide of `slides/sales.html` and of `slides/quant.html`.
-2. **Contribution statement** (report, Appendix D): who did what, then sign. Typed names are fine unless the instructor asks for handwritten signatures.
-3. **Use of AI tools** (report, Appendix E): confirm or correct the tools, tasks, prompts and checks. It is a draft written from this project's history.
-4. **Rebuild** after editing (needs pandoc and Google Chrome):
+2. **Contribution statement** (supplementary material): who did what, then sign. Typed names are fine unless the instructor asks for handwritten signatures.
+3. **Use of AI tools** (supplementary material): confirm or correct the tools, tasks, prompts and checks. It is a draft written from this project's history.
+4. **Rebuild** after editing (needs tectonic and Google Chrome):
    ```sh
-   python deliverables/build.py              # report.pdf, report.docx, both decks
+   python deliverables/build.py              # report.pdf (LaTeX paper) and both decks
    python deliverables/make_submission.py --group 7   # writes out/shadow_ship_spotter_group_7.zip
    ```
 5. **Rehearse the timing:** 7.5 minutes per deck, all five members speaking. A possible split:
@@ -37,4 +38,5 @@ The zip was checked from a fresh unzip:
 
 - The course's own PDFs (`docs/edhec_project_grading_and_goal/`) are left out of the zip.
 - Numbers quoted in the report and decks come from `docs/public_test.md` and `docs/model_drivers_and_uncertainty.md`. The 30-seconds-per-alert figure on sales slide 5 is an illustrative assumption and is labelled as one.
-- If you edit the Word copy instead of `report.md`, the figures must be added back by hand. Editing `report.md` and rebuilding is safer.
+- The paper's figures are regenerated with `uv run --locked --extra ml python deliverables/paper/scripts/make_figures.py` (cached artefacts only; no retraining).
+- Read `paper/COMPLIANCE.md` before submitting: it lists the requirements that cannot be verified from the repository, including the written record of the 15-feature confirmation.

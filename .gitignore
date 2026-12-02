@@ -38,3 +38,11 @@ data/processed/
 # Built report preview (embeds every figure); the PDFs are the deliverables
 deliverables/out/report.html
 deliverables/out/*.zip
+
+# LaTeX build products
+deliverables/paper/*.aux
+deliverables/paper/*.log
+deliverables/paper/*.bbl
+deliverables/paper/*.blg
+deliverables/paper/*.out
+deliverables/paper/main.pdf

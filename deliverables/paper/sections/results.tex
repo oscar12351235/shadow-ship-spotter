@@ -1,0 +1,73 @@
+\section{Results}\label{sec:results}
+
+\subsection{Training dynamics and model selection}
+The training loss of the CNN decreased monotonically over 12 epochs (Supplementary \cref{fig:training}a). On validation, the additional alerts required for 90\% recall fell from 44.2 per 100\,km$^2$ after the first epoch to 25.5 at the selected configuration (epoch 11, $\alpha=0.25$), while the recall of the budget queue fluctuated between epochs by several points (Supplementary \cref{fig:training}b,c). This instability on eight validation acquisitions motivated freezing all choices before the public test rather than reporting the best epoch on the test data. Among GBDT capacities, 400 trees of depth 5 required 53.1 additional alerts per 100\,km$^2$ at 90\% validation recall, against 63.7 for the smallest setting.
+
+
+
+\subsection{Detection performance on the untouched test}
+On the 131 public acquisitions, the blend dominated the contrast rule along the whole workload--recall curve below 90\% recall and dominated the GBDT at every workload (\cref{fig:evaluation}a). At five additional alerts per 100\,km$^2$ it recovered 61.1\% of reviewed vessels (57.0--65.6\%), against 57.5\% (53.5--61.8\%) for the CNN alone, 49.1\% (44.5--54.1\%) for the GBDT and 25.4\% (22.7--28.5\%) for the contrast rule (\cref{tab:results}). To reach 85\% recall, the blend required 23.8 additional alerts per 100\,km$^2$ (17.0--35.1), the GBDT 40.3 and the contrast rule 159.7. The paired gains of the blend were $+35.8$ points of recall at the budget relative to the contrast rule (32.0--39.3) and $+12.1$ points relative to the GBDT (10.4--13.8); the contrast rule required 6.7 times (5.0--8.7) and the GBDT 1.69 times (1.51--1.84) as many additional alerts for 85\% recall. The blend outperformed both in all 2,000 resamples.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\caption{Public-test performance (131 acquisitions, 11,751 reviewed vessels, 364,914\,km$^2$). Frozen queues use cut-offs selected on validation; hindsight values summarise ranking quality. Intervals are 95\% scene-bootstrap percentiles ($B=2{,}000$). Credited precision and $F_1$ are lower bounds because unreviewed candidates may be vessels.}
+\label{tab:results}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{High-recall queue (frozen)} & \multicolumn{2}{c}{Budget queue (frozen)} & \multicolumn{2}{c}{Hindsight} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}
+Ranker & Recall (\%) & $\Work$ & $P$ / $F_1$ & Recall (\%) & $\Work$ & $\Recall$ at $\Work=5$ (\%) & $\Work$ at $\Recall=0.85$ \\
+\midrule
+Contrast rule & 84.7 (82.2--86.9) & 157.5 & 0.017 / 0.033 & 24.9 (22.1--27.8) & 4.7 & 25.4 (22.7--28.5) & 159.7 (136.7--187.2) \\
+GBDT & 87.9 (85.4--90.1) & 57.8 & 0.047 / 0.089 & 50.6 (47.9--53.5) & 5.3 & 49.1 (44.5--54.1) & 40.3 (29.5--56.2) \\
+CNN alone & 85.5 (82.8--88.0) & 26.7 & 0.094 / 0.169 & 52.8 (50.3--55.3) & 4.1 & 57.5 (53.5--61.8) & 24.9 (18.5--37.3) \\
+Blend (final) & 85.8 (83.1--88.3) & 26.4 & 0.095 / 0.171 & 59.2 (56.5--62.0) & 4.6 & 61.1 (57.0--65.6) & 23.8 (17.0--35.1) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_evaluation.pdf}
+\caption{Evaluation on the 131 untouched public acquisitions. \textbf{a}, Recall of reviewed vessels against additional alerts per 100\,km$^2$ as the cut-off is relaxed; markers indicate the frozen high-recall (circles) and budget (squares) queues, the dashed line the five-alert budget and the dotted line the 90\% recall target. \textbf{b}, Credited precision (a lower bound) against recall. \textbf{c}, Recall at five additional alerts per 100\,km$^2$ with 95\% scene-bootstrap intervals.}
+\label{fig:evaluation}
+\end{figure*}
+
+The frozen operating points were close to their design targets for workload but not for recall. The budget queue of the blend produced 4.6 additional alerts per 100\,km$^2$ (3.8--5.4), consistent with the five-alert target, whereas the high-recall queue reached 85.8\% (83.1--88.3\%), so that the 90\% target, met on validation, is not met out of sample. At the budget queue, the blend raised 23,625 alerts, of which 6,955 were associated with reviewed vessels, 1,094 with reviewed non-vessels and 15,576 with no reviewed object; its credited precision of 0.294 and $F_1$ of 0.393 are therefore lower bounds. Credited precision exceeded 60\% only for the highest-scored few percent of candidates (\cref{fig:evaluation}b).
+
+Performance varied by region (Supplementary \cref{tab:s-regions}). Recall at five additional alerts per 100\,km$^2$ was 79.1\% (69.0--88.6\%) in West Africa, 65.1\% (60.6--69.6\%) in the Mediterranean and Adriatic and 51.9\% (46.3--58.1\%) in the North Sea, Norway and Iceland, where offshore platforms, wind farms and rough seas concentrate. The blend exceeded the GBDT in each region, by 5.3 to 13.5 points.
+
+\subsection{Drivers of the predictions}
+Permuting the VH contrast features reduced the GBDT's recall at the budget from 49.0\% to 4.2\%, a loss of 44.8 points; peak backscatter (19.6 points) and local sea level (18.7) followed, then the shape of the bright region (8.6) and water context (5.2), whereas VV contrast (1.8) and crowding ($-0.5$) contributed little once the others were known (\cref{fig:drivers}a). Within the blend, permuting the CNN logit reduced recall from 61.1\% to 6.8\%, and permuting the GBDT term reduced it to 50.9\% (\cref{fig:drivers}b). Neutralising the CNN's VH channels lowered its mean logit by 7.0 for vessels, against 1.0 for the VV channels, and neutralising the relative-contrast channels lowered it by 4.4, against 1.4 for the absolute levels. Occlusion placed 96\% of the positive mean evidence within the central 80\,m and 74\% in the 40-m block containing the peak, with a nearly identical pattern for false alerts (95\%) (\cref{fig:drivers}c).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_drivers.pdf}
+\caption{Attribution on the public test. \textbf{a}, Recall points lost at five additional alerts per 100\,km$^2$ when each group of GBDT features is permuted within acquisitions (mean $\pm$ s.d. of three permutations; baseline 49.0\%). \textbf{b}, Recall points lost when each term of the blend is permuted (baseline 61.1\%). \textbf{c}, Mean occlusion maps of the CNN for 644 vessel and 1,464 false-alert patches of the budget queue: drop in logit when a $40\times40$-m block is replaced by the patch's sea level.}
+\label{fig:drivers}
+\end{figure*}
+
+\subsection{Representative detections}
+\Cref{fig:imagery}a shows the budget queue over the North Sea case of 28 September 2020 together with AIS positions interpolated to each detection's imaging time; matched detections coincide with AIS positions, while unmatched detections lie mainly along the harbour approach and the coast. Supplementary \cref{fig:chips} shows representative patches. Detected vessels are compact bright returns, sometimes with azimuth side-lobes. The highest-scored false alerts include compact returns indistinguishable from vessels at this resolution, extended coastal clutter, and range-ambiguity patterns. Missed vessels are predominantly faint targets at or near the noise floor, or targets at the window edge.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_imagery.png}
+\caption{Sentinel-1 VV backscatter ($-25$ to 0\,dB) with budget-queue detections. \textbf{a}, North Sea near Esbjerg, 28 September 2020 (S1A): detections coloured by AIS status against Danish AIS interpolated and motion-corrected to the imaging time of each row (crosses). \textbf{b}, Haitan Strait, Pingtan, 24 November 2026 (S1D), after the persistence test against acquisitions of 12 November and 31 October 2026: regular lines of persistent detections are aquaculture or fishing structures; AIS status is at cell level (GFW hourly presence) or adopted from GFW's detector where it observed the same vessel.}
+\label{fig:imagery}
+\end{figure*}
+
+
+
+\subsection{AIS correlation and diagnostics}
+In the North Sea case, 76 AIS vessels were present in searched water at the overpass. Using the frozen GBDT queues of the reproducible reveal of this acquisition, 64 high-recall detections and 38 budget-queue detections were matched at the 300-m gate one-to-one to motion-corrected AIS, against means of 8.6 and 1.7 under the shifted-AIS null (\cref{fig:matching}a). The number of matches increased steeply up to about 200\,m and slowly thereafter, while the null grew approximately with the gate area; the 300-m gate thus retains most geometric matches at a modest chance rate for the budget queue, but not negligibly so for the denser high-recall queue (95th percentile 31). Motion correction changed the count only marginally (64 against 62), because most vessels near Esbjerg were moored or slow. Among reviewed vessels, 22 of 28 with AIS-correlated xView3 labels and 1 of 31 manual-only vessels were matched, which is consistent with the labels' own AIS provenance.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_matching.pdf}
+\caption{AIS correlation diagnostics. \textbf{a}, North Sea, 28 September 2020: one-to-one matches between GBDT high-recall detections and AIS as a function of the gate, with and without motion correction, against a null obtained by translating AIS by 2--5\,km (mean and 95th percentile of 100 draws); the dashed line marks the 300-m gate. \textbf{b}, Share of GFW's own Sentinel-1 detections matched to AIS by GFW within the same strip east of Pingtan, by overpass time, September--November 2026. \textbf{c}, Share of budget-queue detections of 24 November 2026 that recur within a radius $\rho$ on two other acquisitions, for all detections, for those coinciding with a GFW vessel detection, and under a 1-km shift; the dashed line marks $\rho=30$\,m.}
+\label{fig:matching}
+\end{figure*}
+
+The case study off Pingtan Island (Taiwan Strait) illustrates the dependence of AIS match rates on the observing system. On the 27 November 2026 descending pass (21:51 UTC), 1 of 113 high-recall detections was matched at cell level; GFW's independent detector found 39 vessels in the imaged strip, all of which coincided with our detections and none of which GFW matched to AIS. Within the same strip, GFW matched 156 of 278 detections (56\%) on 13 ascending passes at 10:01--10:09 UTC and 0 of 198 on 10 descending passes at 21:51 UTC (\cref{fig:matching}b). For the ascending pass of 24 November, 54.9\% of 563 budget-queue detections recurred within 30\,m on another acquisition, against 1.2\% under a 1-km shift and 7.8\% for detections coinciding with GFW vessels (\cref{fig:matching}c). Hourly presence cells under-represented moving traffic: of 37 vessels matched to AIS by GFW on that pass, the cell-level comparison matched 19.

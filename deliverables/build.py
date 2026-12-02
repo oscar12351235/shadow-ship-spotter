@@ -1,13 +1,14 @@
-"""Build the submission documents: report (PDF and Word) and the two slide decks (PDF).
+"""Build the submission documents: the report (LaTeX paper, PDF) and the two slide decks (PDF).
 
     python deliverables/build.py            # everything
     python deliverables/build.py report     # report only
     python deliverables/build.py slides     # slides only
 
-Needs pandoc and Google Chrome (headless printing). Sources:
-- deliverables/report/report.md + style.css  ->  deliverables/out/report.pdf, report.docx
+Needs tectonic (LaTeX) for the report and Google Chrome (headless printing) for the slides. Sources:
+- deliverables/paper/main.tex (+ sections/, supplementary/, references.bib, figures/)
+  ->  deliverables/out/report.pdf; figures: deliverables/paper/scripts/make_figures.py
 - deliverables/slides/sales.html, quant.html ->  deliverables/out/sales_deck.pdf, quant_deck.pdf
-Edit the sources and rerun; figures come from docs/figures.
+Edit the sources and rerun.
 """
 
 from __future__ import annotations
@@ -51,29 +52,14 @@ def print_pdf(html: Path, pdf: Path) -> None:
 
 
 def report() -> None:
-    src = HERE / "report"
-    html = OUT / "report.html"
-    subprocess.run(
-        [
-            "pandoc",
-            "report.md",
-            "--standalone",
-            "--css=style.css",
-            "--embed-resources",
-            "--resource-path=.",
-            "-o",
-            str(html),
-        ],
-        cwd=src,
-        check=True,
-    )
-    print_pdf(html, OUT / "report.pdf")
-    subprocess.run(
-        ["pandoc", "report.md", "--resource-path=.", "-o", str(OUT / "report.docx")],
-        cwd=src,
-        check=True,
-    )
-    print("wrote deliverables/out/report.docx (editable copy; the PDF is the deliverable)")
+    """The research-paper report: LaTeX in deliverables/paper, compiled with tectonic."""
+    paper = HERE / "paper"
+    tectonic = shutil.which("tectonic")
+    if not tectonic:
+        raise SystemExit("tectonic is needed to compile the LaTeX report (brew install tectonic)")
+    subprocess.run([tectonic, "-X", "compile", "main.tex", "--outdir", "."], cwd=paper, check=True)
+    shutil.copy(paper / "main.pdf", OUT / "report.pdf")
+    print("wrote deliverables/out/report.pdf (from deliverables/paper/main.tex)")
 
 
 def slides() -> None:
