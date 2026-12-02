@@ -49,3 +49,4 @@ deliverables/paper/main.pdf
 # Slide decks: Beamer build products (copied to deliverables/out/*_deck.pdf by build.py)
 deliverables/slides/*.pdf
 deliverables/slides/fonts/
+deliverables/guide/*.pdf

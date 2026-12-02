@@ -255,17 +255,19 @@ Reproducibility & Pinned inputs, frozen models, 148 tests & Data and code releas
 \end{table}
 
 \section*{Contribution statement}
+\noindent All five members contributed to the project and can explain its main techniques and its use; the technical questions are best addressed to the members of the quantitative team (Oscar Bonnet, Cl\'ement Mattatia) and the use-case questions to the sales team (David Kerz, Yoel Neddam), with Paul Ebinger presenting in both parts.
 \begin{table}[H]
 \centering
-\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\small
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}Xrl@{}}
 \toprule
-Member & Contributions & Signature \\
+Member & Responsibilities & Share & Signature \\
 \midrule
-Oscar Bonnet & {[contributions to be completed]} & \\
-Cl\'ement Mattatia & {[contributions to be completed]} & \\
-Paul Ebinger & {[contributions to be completed]} & \\
-David Kerz & {[contributions to be completed]} & \\
-Yoel Neddam & {[contributions to be completed]} & \\
+Oscar Bonnet & Project lead. Data pipeline (Sentinel-1 access, calibration, geolocation, label alignment), candidate search, the GBDT and CNN rankers and their selection, the frozen-test protocol, AIS correlation and the web application. Main author of the report; quantitative presentation. & 24\% & \\
+Cl\'ement Mattatia & Methodology and evaluation: review of the experimental protocol, leakage controls, metrics, bootstrap and attribution analyses, and of the methodology and results sections. Quantitative presentation and technical questions. & 20\% & \\
+Paul Ebinger & Data sources and comparison: AIS and satellite sources, review of the literature and of existing platforms for the comparative analysis, testing of the application. Presents in both parts. & 19\% & \\
+David Kerz & Use case and value: client segments (fisheries authorities, insurers, banks), orders of magnitude of the value and the pilot proposal. Sales presentation. & 19\% & \\
+Yoel Neddam & Positioning and communication: comparison with existing services, limits of the product, demonstration scenario. Sales presentation. & 18\% & \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -275,6 +277,6 @@ Yoel Neddam & {[contributions to be completed]} & \\
 
 \noindent \textit{Tasks.} AI tools were used to draft this report and the two slide decks; to write and test the code for data access, calibration and geolocation; and to write, run and test the code for candidate search, feature extraction, model training, evaluation (including the bootstrap and attribution analyses), the AIS adapters and the application. The group defined the use case and the questions to be answered, obtained the data and accounts (xView3 registration, Global Fishing Watch token, Danish AIS), decided the experimental protocol and the sequence of experiments, reviewed every result before it was accepted, and checked requirements with the instructor.
 
-\noindent \textit{Main prompts (examples).} ``Do the GRD label alignment and radiometric bridge check''; ``continue the public test''; ``find a way to have AIS data, and satellite data more often''; ``look into why barely any AIS matching and what it means''; ``implement what drives predictions and confidence intervals''; ``restructure the report as a research paper with a verified literature review''; ``redesign both presentations''.
+\noindent \textit{Main prompts (paraphrased from the session history).} (1) ``Align the xView3-SAR labels with the Sentinel-1 GRD products from Planetary Computer and verify that the calibrated backscatter matches xView3's radiometry.'' (2) ``Build a training set of candidate peaks with features and labels, split by acquisition, and compare a gradient-boosted ranker with the contrast benchmark on validation.'' (3) ``Train a small CNN on the radar patches with the same splits and weights, select the epoch and blend weight on validation only, then freeze the models.'' (4) ``Score the frozen models once on the untouched public partition and report recall at a fixed review budget with scene-bootstrap intervals.'' (5) ``Find AIS sources usable at the imaging time and correct AIS positions for the radar's azimuth shift.'' (6) ``Explain why few detections match AIS off Pingtan Island and what that implies for evaluation.'' (7) ``Quantify what drives the predictions.'' (8) ``Write the report as a research paper with a verified literature review, and the two decks.''
 
 \noindent \textit{How outputs were checked.} Automated tests (148 Python, 5 frontend), lint and type checks on every change; reproduction from pinned input digests; independent cross-checks (streamed AIS identical to the pinned archive file; our detections compared with GFW's independent detector); models frozen before the single final test; visual inspection of imagery, figures and slides. Recomputation identified and corrected one earlier reporting error: the equal-recall advantage over the GBDT, first read from a coarse curve as 36--47\%, is 33--42\% with exact cut-offs.

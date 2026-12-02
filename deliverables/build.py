@@ -3,6 +3,7 @@
     python deliverables/build.py            # everything
     python deliverables/build.py report     # report only
     python deliverables/build.py slides     # slides only
+    python deliverables/build.py guide      # the team's internal guide (not submitted)
 
 Needs tectonic (brew install tectonic). Sources:
 - deliverables/paper/main.tex (+ sections/, supplementary/, references.bib, figures/)
@@ -46,10 +47,17 @@ def slides() -> None:
         compile_tex(HERE / "slides", name, OUT / f"{name}_deck.pdf")
 
 
+def guide() -> None:
+    """The team's internal guide (deliverables/guide), kept out of the submission zip."""
+    compile_tex(HERE / "guide", "team_guide", OUT / "team_guide.pdf")
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    what = sys.argv[1:] or ["report", "slides"]
+    what = sys.argv[1:] or ["report", "slides", "guide"]
     if "report" in what:
         report()
     if "slides" in what:
         slides()
+    if "guide" in what:
+        guide()

@@ -31,15 +31,15 @@ No email or other written correspondence from the instructor (Simon) was found i
 | R12 | Code runs from start to end; README explains the order of execution | Brief §4 | Met | README "Order of execution". The submission zip was tested from a fresh unzip: 148 tests pass, and `detect` reproduces the North Sea result. |
 | R13 | Data: the files, or a script that downloads them, sufficient to rerun the code | Brief §4 | Met, with one exception | Download is automated for Sentinel-1, WorldCover and AIS. The xView3 labels need a free account and cannot be redistributed (documented in the README and in Data and Code Availability). |
 | R14 | Two slide decks as PDF (sales and quant), with no code on the slides; no equations in the sales deck | Brief §3, §4 | Met | `deliverables/out/sales_deck.pdf` (11 slides, no equations), `deliverables/out/quant_deck.pdf` (13 slides plus 6 supplementary), built from `deliverables/slides/*.tex`. Their figures agree with the paper (61.1% against 25.4%; 6.7×; 85.8%). |
-| R15 | Contribution statement: one page in the appendix, signed by all five members | Brief §4 | **Names entered; contributions and signatures pending** | Supplementary "Contribution statement"; the group must describe each member's contribution and sign |
+| R15 | Contribution statement: one page in the appendix, signed by all five members | Brief §4 | **Drafted; signatures pending** | Supplementary "Contribution statement": responsibilities and shares per member; each member checks their line and signs |
 | R16 | Use of AI tools: which tools, for which tasks, the main prompts, and how outputs were checked | Brief §4 | **Written from the project's history; to be confirmed** | Supplementary "Use of AI tools". It states that AI tools drafted the report and decks and wrote and ran the data-access, calibration, modelling and evaluation code, and that the group framed, decided, supplied data and reviewed. The group should add any part a member did without AI. |
-| R17 | One zip, submitted by 2 Dec 2026 23:59 Paris time; late work loses 2 pts per started day | Brief §4 | Pending (group action) | `python deliverables/make_submission.py --group N` |
+| R17 | One zip, submitted by 2 Dec 2026 23:59 Paris time; late work loses 2 pts per started day | Brief §4 | Pending (group action) | `python deliverables/make_submission.py` |
 
 ### Requirements that cannot be verified from the repository
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| U1 | Group of five students | Brief overview | Five names in the report and on both decks; the group number is still a placeholder in the report |
+| U1 | Group of five students | Brief overview | Five names in the report and on both decks (no group number shown, at the group's choice) |
 | U2 | Dataset not used in the course (slides, notebooks, exercises) | Brief §1 | Course materials are not in the repository |
 | U3 | Registration with the instructor by 13 November 2026 | Brief §1 | No record in the repository |
 | U4 | Presentation of 2 × 7.5 minutes with all members presenting, and every member able to answer questions | Brief §3; grading | Concerns delivery, not the documents |
@@ -108,13 +108,13 @@ The sources were consulted on 2 December 2026.
 
 ## 5. Items requiring group action before submission
 
-1. Group number in `main.tex` (title block).
-2. Complete and sign the contribution statement.
+1. Each member checks and signs the contribution statement.
+2. (No group number is shown in the report, at the group's choice.)
 3. Confirm the AI-use statement.
 4. Decide whether references count towards the 10-page limit; if they do, shorten the body by about half a page.
 5. Rebuild and zip:
    ```sh
    python deliverables/build.py
-   python deliverables/make_submission.py --group N
+   python deliverables/make_submission.py
    ```
    Then submit before 23:59 Paris time.

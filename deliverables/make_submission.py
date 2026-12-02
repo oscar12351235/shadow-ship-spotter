@@ -1,6 +1,7 @@
 """Build the single submission zip.
 
-    python deliverables/make_submission.py --group 7
+    python deliverables/make_submission.py              # shadow_ship_spotter.zip
+    python deliverables/make_submission.py --group 7    # shadow_ship_spotter_group_7.zip
 
 Contents:
 - report.pdf, sales_deck.pdf, quant_deck.pdf at the top level (from deliverables/out/);
@@ -39,6 +40,7 @@ SHIPPED = [
 EXCLUDE_PREFIXES = (
     "docs/edhec_project_grading_and_goal/",
     "deliverables/inspo other/",
+    "deliverables/guide/",
     "deliverables/out/",
 )
 NEVER = ("data/raw/", "node_modules/", "frontend/dist/")
@@ -66,7 +68,7 @@ def secrets() -> list[str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--group", default="XX", help="group number, used in the zip name")
+    ap.add_argument("--group", default="", help="optional group number, used in the zip name")
     a = ap.parse_args()
     out = ROOT / "deliverables" / "out"
     missing = [p for p in PDFS if not (out / p).exists()]
@@ -81,9 +83,10 @@ def main() -> None:
         data = (ROOT / f).read_bytes()
         if any(k.encode() in data for k in keys):
             raise SystemExit(f"{f} contains a value from .env; not building the zip")
-    name = f"shadow_ship_spotter_group_{a.group}.zip"
+    stem = f"shadow_ship_spotter_group_{a.group}" if a.group else "shadow_ship_spotter"
+    name = f"{stem}.zip"
     dest = out / name
-    prefix = f"shadow_ship_spotter_group_{a.group}"
+    prefix = stem
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for p in PDFS:
             z.write(out / p, f"{prefix}/{p}")
