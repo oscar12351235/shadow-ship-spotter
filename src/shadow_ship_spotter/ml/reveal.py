@@ -153,45 +153,20 @@ def read_ais(
     path: str = AIS_FILE,
     sha256: str = AIS_SHA256,
 ):
-    """Class A/B positions with nine-digit MMSIs inside a lon/lat box and a UTC interval.
+    """Class A/B positions with nine-digit MMSIs inside a lon/lat box and a UTC interval, from a
+    pinned Danish day CSV (see ``data.danish_ais`` for the filter and the on-demand reader)."""
+    from ..data import danish_ais
 
-    The Danish CSV has no timezone. The archived-AIS check found 114 of 115 independent
-    LSEG fixes agreeing within 10 s and about 100 m when read as UTC, so it is read as UTC.
-    """
     source = data / path
     if file_hash(source) != sha256:
         raise ValueError("Danish AIS day file differs from its pinned digest")
-    cols = {
-        "# Timestamp": "time",
-        "Type of mobile": "transponder",
-        "MMSI": "mmsi",
-        "Latitude": "lat",
-        "Longitude": "lon",
-        "Navigational status": "status",
-        "SOG": "sog_kn",
-        "COG": "cog_deg",
-        "Name": "name",
-        "Ship type": "ship_type",
-        "Length": "length_m",
-    }
-    west, south, east, north = bbox
-    parts = []
-    for chunk in pd.read_csv(source, usecols=list(cols), chunksize=2_000_000, low_memory=False):
-        c = chunk.rename(columns=cols)
-        c = c[
-            c.transponder.isin(["Class A", "Class B"])
-            & c.mmsi.between(100_000_000, 999_999_999)
-            & c.lon.between(west, east)
-            & c.lat.between(south, north)
-        ]
-        if len(c):
-            t = pd.to_datetime(c.time, format="%d/%m/%Y %H:%M:%S", utc=True)
-            c = c.assign(t=t.astype("int64") / 1e9)
-            parts.append(c[(c.t >= t0) & (c.t <= t1)])
-    ais = pd.concat(parts, ignore_index=True).drop_duplicates(["mmsi", "t", "lon", "lat"])
-    ais.loc[~ais.sog_kn.between(0, 102.2), "sog_kn"] = np.nan
-    ais.loc[~ais.cog_deg.between(0, 359.9), "cog_deg"] = np.nan
-    return ais.sort_values(["mmsi", "t"]).reset_index(drop=True)
+    parts = [
+        danish_ais.filter_rows(chunk, bbox, t0, t1)
+        for chunk in pd.read_csv(
+            source, usecols=list(danish_ais.COLUMNS), chunksize=2_000_000, low_memory=False
+        )
+    ]
+    return danish_ais.finish(parts)
 
 
 def track_positions(ais: pd.DataFrame, frame: Frame, when) -> pd.DataFrame:
@@ -465,6 +440,54 @@ def quicklook(vv: np.ndarray, geo: Geometry, path: Path, size: int = 1400):
     alpha[inside] = 255
     Image.fromarray(np.dstack([grey, grey, grey, alpha]), "RGBA").save(path, optimize=True)
     return [[float(south), float(west)], [float(north), float(east)]]
+
+
+RADAR_DB_RANGE = (-25.0, 0.0)
+
+
+def radar_image(vv: np.ndarray, geo: Geometry, bbox, path: Path, max_side: int = 2048) -> dict:
+    """VV backscatter resampled to a regular lon/lat grid over the box, as an RGBA PNG.
+
+    Pixels outside the acquisition are transparent. When the grid is coarser than the native
+    10 m, power is averaged over the corresponding block first, so speckle does not alias.
+    Returns the Leaflet bounds and the pixel size.
+    """
+    from PIL import Image
+    from scipy.ndimage import uniform_filter
+
+    west, south, east, north = bbox
+    km_w = (east - west) * 111.32 * np.cos(np.radians((south + north) / 2))
+    km_h = (north - south) * 110.57
+    scale = max(km_w, km_h) * 1000 / max_side
+    pixel_m = max(10.0, scale)
+    width = max(2, int(round(km_w * 1000 / pixel_m)))
+    height = max(2, int(round(km_h * 1000 / pixel_m)))
+    glon, glat = np.meshgrid(np.linspace(west, east, width), np.linspace(north, south, height))
+    pix = geo.pixel(geo.frame.xy(glon.ravel(), glat.ravel()))
+    h, w = vv.shape
+    r = np.rint(pix[:, 0]).reshape(height, width)
+    c = np.rint(pix[:, 1]).reshape(height, width)
+    inside = np.isfinite(r) & np.isfinite(c) & (r >= 0) & (r < h) & (c >= 0) & (c < w)
+    power = np.nan_to_num(10 ** (vv / 10), nan=0.0)
+    block = int(round(pixel_m / 10))
+    if block > 1:
+        power = uniform_filter(power, block)
+    db = 10 * np.log10(np.maximum(power, 1e-5))
+    lo, hi = RADAR_DB_RANGE
+    ri, ci = r[inside].astype(int), c[inside].astype(int)
+    valid = inside.copy()
+    valid[inside] = np.isfinite(vv[ri, ci])  # no-data pixels inside the window stay transparent
+    grey = np.zeros((height, width), dtype="uint8")
+    alpha = np.where(valid, 255, 0).astype("uint8")
+    grey[inside] = np.clip((db[ri, ci] - lo) / (hi - lo) * 255, 0, 255)
+    Image.fromarray(np.dstack([grey, grey, grey, alpha]), "RGBA").save(path, optimize=True)
+    return dict(
+        bounds=[[float(south), float(west)], [float(north), float(east)]],
+        pixel_m=round(float(pixel_m), 1),
+        band="VV",
+        db_range=list(RADAR_DB_RANGE),
+        size=[width, height],
+    )
 
 
 def run(data: Path, out: Path, online: bool = False) -> dict:

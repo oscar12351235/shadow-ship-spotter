@@ -24,22 +24,34 @@ While changing the frontend, run `cd frontend && npm run dev` as well and open h
 1. **Area.** The visible map area is used by default, or the user draws a zone; a drawn zone takes precedence. The panel shows the size. Areas above 60 km per side are refused with a message: the backend processes one radar window of at most about 80 km, and a tilted swath needs margin.
 2. **Date and acquisition.**
    - **Find imagery** lists the Sentinel-1 acquisitions for that date and area, each with its UTC time and coverage. Their footprints are drawn on the map.
-   - A strip of 15 days marks which days have imagery.
+   - A strip of 15 days outlines the days with Sentinel-1 imagery. A purple dot marks days with Global Fishing Watch (GFW) Sentinel-2 vessel detections. These are often days without radar, and include the open sea that Sentinel-1 does not image.
+   - **Other satellite looks** shows GFW's Sentinel-2 and Sentinel-1 detections for the chosen day as 0.01° cells. A filled cell means GFW did not match the detection to AIS. They are GFW's detections, shown as context.
    - A date without imagery shows "No imagery available for this date and area", never "no hidden vessels".
-3. **AIS at the overpass.**
-   - Where an AIS source exists (currently Danish AIS for 28 September 2020), each vessel's report nearest the overpass is shown.
-   - Elsewhere the panel says that every detection will be "insufficient AIS information".
-   - An optional layer shows Global Fishing Watch (GFW) hourly AIS presence around the overpass hour, as context.
+3. **AIS at the overpass.** The panel lists the AIS sources that apply, best first, and the user picks one ([AIS and satellite sources](ais_and_satellite_sources.md)):
+   - **Danish Maritime Authority (vessel positions):** any acquisition in Danish waters from March 2006 to three days ago. A day already on disk shows each vessel's report nearest the overpass. Otherwise the job reads it from the public archive, which adds a minute or a few to the first reveal.
+   - **GFW AIS presence (cell level):** worldwide from 2017 to about five days ago. It shows the 0.01° cells where GFW heard AIS in the overpass hour.
+   - **No AIS:** every detection is "insufficient AIS information".
 4. **Reveal hidden vessels.**
    - The backend job runs with visible progress: the current stage, such as fetching the radar window or scoring candidates.
    - The result replaces the AIS layer with vessels positioned at their imaging time, and adds the detections.
    - Detections are coloured by status: matched (blue), unmatched (orange), fixed structure (green), or insufficient AIS information (grey).
-5. **Inspect.**
-   - **Counts:** AIS-visible vessels, detections, and each status.
+5. **Radar view.**
+   - After a reveal the map switches to the zone's radar image: Sentinel-1 VV backscatter on a dark background, from −25 to 0 dB.
+   - The image uses about 16 m pixels for a 30 km zone, with up to 2,048 pixels on the long side. Detections and AIS stay on top.
+   - **Map**, **Radar** and **Radar on map** switch between views. Hiding the detection layer shows the bright ship returns underneath.
+   - The backend writes the image with each result, so cached results include it.
+6. **Inspect.**
+   - **Counts:** AIS-visible vessels (or, at cell level, presence cells in the overpass hour), detections, and each status. A cell-level result says so, and states what "matched" and "unmatched" mean there.
    - **Queue switch:** the budget queue is the default, with the high-recall queue available.
    - **Layer toggles:** detections, AIS, and GFW detections. GFW's layer is labelled "matched to AIS by GFW", never as an AIS feed.
    - **Evidence panel:** clicking a detection shows its radar patch, status and reason, position, imaging time, model, score, rank and queue, radar contrast, any matched MMSI and distance, and whether the result was computed now or loaded from an earlier run.
    - **Caution:** the backend's text beside unmatched detections stays visible with the results.
+
+![Radar view of the North Sea zone: Sentinel-1 VV backscatter with the detections and AIS on top](figures/map_app_radar.png)
+
+![Pearl River estuary, 27 November 2026: detections compared with GFW AIS presence at cell level](figures/map_app_cell_level.png)
+
+![Spratly Islands, 13 November 2026: no Sentinel-1 imagery, GFW Sentinel-2 detections instead](figures/map_app_sentinel2.png)
 
 ![Hainan, 18 March 2019: no AIS source, so all detections are "insufficient"; GFW's detections shown as labelled rings](figures/map_app_hainan.png)
 
@@ -52,7 +64,8 @@ The page accepts URL parameters, so a teammate can open a specific case:
 | `bbox=W,S,E,N` | Sets the drawn zone and centres the map on it |
 | `date=YYYY-MM-DD` | Searches imagery for that date straight away |
 | `scene=<ESA product>` | Selects that acquisition |
-| `reveal=1` | Runs "Reveal hidden vessels" once the acquisition and AIS are known |
+| `ais=danish\|gfw-presence\|none` | Chooses the AIS source, when it applies |
+| `reveal=1` | Runs "Reveal hidden vessels" once the acquisition's AIS sources are known |
 | `detection=<id>` | Opens that detection's evidence |
 
 For example:
@@ -75,6 +88,7 @@ http://127.0.0.1:8000/?bbox=7.95,55.30,8.45,55.60&date=2020-09-28&reveal=1
 ## Limits
 
 - **One acquisition at a time, from the backend's cache or a fresh job.** A fresh area takes about a minute, mostly the radar window download.
-- **AIS matching only where a position-level source exists:** Danish AIS for the 2020 North Sea case. GFW provides events and hourly presence as context, not positions at the overpass ([backend](backend.md)).
+- **Position-level AIS only in Danish waters.** Elsewhere, including the South China Sea, the comparison is cell level (GFW hourly presence), or "insufficient" where GFW heard nothing nearby ([AIS and satellite sources](ais_and_satellite_sources.md)).
+- **Detection runs on Sentinel-1 only.** Sentinel-2 detections are GFW's, shown as context.
 - **Map tiles come from OpenStreetMap,** and need an internet connection.
 - **No user accounts, saving or sharing beyond URL parameters.**

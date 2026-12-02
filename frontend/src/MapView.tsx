@@ -7,9 +7,12 @@ import type {
   AisVesselProps,
   BBox,
   DetectionProps,
+  GfwDetectionProps,
   GfwPredictionProps,
   PresenceProps,
   Queue,
+  RadarOverlay,
+  View,
 } from "./types";
 
 export interface MapLayers {
@@ -20,8 +23,10 @@ export interface MapLayers {
   detections: GeoJSON.Feature<GeoJSON.Point, DetectionProps>[];
   gfw: GeoJSON.Feature<GeoJSON.Point, GfwPredictionProps>[];
   presence: GeoJSON.Feature<GeoJSON.Point, PresenceProps>[];
+  // GFW's own detections on the chosen day, per 0.01° cell: Sentinel-2 optical and Sentinel-1.
+  satellite: { s2: GeoJSON.Feature<GeoJSON.Point, GfwDetectionProps>[]; s1: GeoJSON.Feature<GeoJSON.Point, GfwDetectionProps>[] };
   queue: Queue;
-  show: { ais: boolean; detections: boolean; gfw: boolean; presence: boolean };
+  show: { ais: boolean; detections: boolean; gfw: boolean; presence: boolean; s2: boolean; s1: boolean };
   selectedId: string | null;
 }
 
@@ -30,6 +35,8 @@ interface Props {
   drawing: boolean;
   initialView: { center: [number, number]; zoom: number };
   fitTo: { box: BBox; seq: number } | null; // zoom to a box whenever seq changes
+  radar: RadarOverlay | null;
+  view: View;
   onViewport: (b: BBox) => void;
   onZoneDrawn: (b: BBox) => void;
   onSelect: (id: string | null) => void;
@@ -37,9 +44,21 @@ interface Props {
 
 const boundsToBBox = (b: L.LatLngBounds): BBox => [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
 
-export function MapView({ layers, drawing, initialView, fitTo, onViewport, onZoneDrawn, onSelect }: Props) {
+export function MapView({
+  layers,
+  drawing,
+  initialView,
+  fitTo,
+  radar,
+  view,
+  onViewport,
+  onZoneDrawn,
+  onSelect,
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
+  const tiles = useRef<L.TileLayer | null>(null);
+  const overlay = useRef<L.ImageOverlay | null>(null);
   const groups = useRef<Record<string, L.LayerGroup>>({});
   const callbacks = useRef({ onViewport, onZoneDrawn, onSelect });
   callbacks.current = { onViewport, onZoneDrawn, onSelect };
@@ -51,11 +70,11 @@ export function MapView({ layers, drawing, initialView, fitTo, onViewport, onZon
       initialView.center,
       initialView.zoom,
     );
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    tiles.current = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 17,
       attribution: "&copy; OpenStreetMap contributors",
     }).addTo(m);
-    for (const name of ["footprints", "zone", "presence", "gfw", "ais", "detections", "draft"]) {
+    for (const name of ["footprints", "zone", "presence", "satellite", "gfw", "ais", "detections", "draft"]) {
       groups.current[name] = L.layerGroup().addTo(m);
     }
     const report = () => callbacks.current.onViewport(boundsToBBox(m.getBounds()));
@@ -80,6 +99,25 @@ export function MapView({ layers, drawing, initialView, fitTo, onViewport, onZon
       { padding: [24, 24] },
     );
   }, [fitTo]);
+
+  // Radar image of the zone: alone on a dark background, over the map, or hidden.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    overlay.current?.remove();
+    overlay.current = null;
+    const showRadar = !!radar && view !== "map";
+    tiles.current?.setOpacity(showRadar && view === "radar" ? 0 : 1);
+    m.getContainer().classList.toggle("radar-only", showRadar && view === "radar");
+    if (showRadar && radar) {
+      overlay.current = L.imageOverlay(radar.url, radar.bounds, {
+        opacity: view === "radar" ? 1 : 0.85,
+        attribution: "Contains modified Copernicus Sentinel data",
+        interactive: false,
+      }).addTo(m);
+      overlay.current.bringToBack();
+    }
+  }, [radar, view]);
 
   // Rectangle drawing: drag on the map while drawing mode is on.
   useEffect(() => {
@@ -125,7 +163,7 @@ export function MapView({ layers, drawing, initialView, fitTo, onViewport, onZon
   useEffect(() => {
     const g = groups.current;
     if (!map.current) return;
-    for (const name of ["footprints", "zone", "presence", "gfw", "ais", "detections"]) g[name].clearLayers();
+    for (const name of ["footprints", "zone", "presence", "satellite", "gfw", "ais", "detections"]) g[name].clearLayers();
 
     for (const f of layers.footprints) {
       L.geoJSON(f.geometry as GeoJSON.GeoJsonObject, {
@@ -170,6 +208,32 @@ export function MapView({ layers, drawing, initialView, fitTo, onViewport, onZon
           .addTo(g.presence);
       }
     }
+    const cells = (features: GeoJSON.Feature<GeoJSON.Point, GfwDetectionProps>[], dashed: boolean, name: string) => {
+      for (const f of features) {
+        const [lon, lat] = f.geometry.coordinates;
+        const p = f.properties;
+        L.rectangle(
+          [
+            [lat - 0.005, lon - 0.005],
+            [lat + 0.005, lon + 0.005],
+          ],
+          {
+            color: "#6250d6",
+            weight: 2,
+            dashArray: dashed ? "3 3" : undefined,
+            fill: !p.matched_to_ais,
+            fillOpacity: 0.45,
+          },
+        )
+          .bindTooltip(
+            `${name}, ${p.date} · ${p.detections} detection(s) · ` +
+              (p.matched_to_ais ? `matched to AIS by GFW${p.flag ? ` (${p.flag})` : ""}` : "not matched to AIS by GFW"),
+          )
+          .addTo(g.satellite);
+      }
+    };
+    if (layers.show.s2) cells(layers.satellite.s2, false, "GFW Sentinel-2 optical detection");
+    if (layers.show.s1) cells(layers.satellite.s1, true, "GFW Sentinel-1 radar detection");
     if (layers.show.gfw) {
       for (const f of layers.gfw) {
         const [lon, lat] = f.geometry.coordinates;

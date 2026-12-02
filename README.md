@@ -128,6 +128,7 @@ Local secrets (e.g. the LSEG app key) go in a git-ignored `.env`; see `.env.exam
 | How the loaders work together and how to explain them to teammates | [Flowcharts (PDF)](docs/data_loader_flowchart.pdf) · [Team presentation (PowerPoint)](docs/data_loader_presentation.pptx) |
 | The React map: running it, the reveal flow, links to specific cases | [`docs/map_app.md`](docs/map_app.md) |
 | The HTTP backend for the map, and what the GFW API provides | [`docs/backend.md`](docs/backend.md) |
+| Where AIS comes from (Danish archive on demand, GFW presence at cell level), and how often satellites look | [`docs/ais_and_satellite_sources.md`](docs/ais_and_satellite_sources.md) |
 | Detections for any product and box, and the GeoJSON contract for the app | [`docs/inference.md`](docs/inference.md) |
 | The fresh, untouched test of all rankers on the xView3 public partition | [`docs/public_test.md`](docs/public_test.md) |
 | The CNN ranker on candidate patches and how it compares with v3 | [`docs/chip_ranker.md`](docs/chip_ranker.md) |

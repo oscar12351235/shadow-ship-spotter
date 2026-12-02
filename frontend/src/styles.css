@@ -68,3 +68,22 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 6px; }
 .glyph { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 2px; vertical-align: -1px; }
 .glyph.ais { background: var(--surface); border: 1px solid var(--ink); }
 .glyph.gfw { border: 2px solid #6250d6; }
+.glyph.s2 { border-radius: 0; border: 2px solid #6250d6; background: rgba(98, 80, 214, 0.45); }
+.glyph.s1 { border-radius: 0; border: 2px dashed #6250d6; }
+.day { position: relative; }
+.day .dot, .dot.inline { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #6250d6; }
+.day .dot { position: absolute; left: 50%; bottom: 1px; transform: translateX(-50%); }
+.day.on .dot { background: #fff; }
+.legend { margin-top: 0; }
+.satellite { margin-top: 10px; }
+h3 { font-size: 12px; margin: 0 0 4px; color: var(--muted); font-weight: 600; }
+.sources { display: grid; gap: 6px; margin: 4px 0 8px; }
+.source { display: flex; gap: 6px; align-items: flex-start; }
+.source input { margin-top: 3px; }
+.block { display: block; }
+.tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+.segmented { display: inline-flex; border: 1px solid #c9c8c2; border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
+.segmented button { border: 0; border-radius: 0; padding: 6px 12px; }
+.segmented button + button { border-left: 1px solid #c9c8c2; }
+.segmented button[aria-checked="true"] { background: var(--ink); color: #fff; }
+.map.radar-only { background: #111; }
