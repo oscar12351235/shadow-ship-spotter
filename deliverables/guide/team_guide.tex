@@ -1,0 +1,547 @@
+% Internal guide for the team (not part of the submission): how Shadow Ship Spotter works,
+% step by step, and how to answer questions about it. Build: tectonic -X compile team_guide.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm,top=2.2cm,bottom=2.4cm]{geometry}
+\usepackage[default,semibold]{sourcesanspro}
+\usepackage{sourceserifpro}
+\usepackage{newtxmath}
+\usepackage{graphicx,booktabs,tabularx,array,xcolor,enumitem,float,caption,titlesec,fancyhdr}
+\usepackage[skins,breakable]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../paper/figures/}{../slides/figures/}{../../docs/figures/}{../out/}}
+
+\definecolor{navy}{HTML}{0E2A47}
+\definecolor{teal}{HTML}{167F86}
+\definecolor{wash}{HTML}{EEF3F7}
+\definecolor{muted}{HTML}{5E6873}
+\definecolor{accent}{HTML}{E4572E}
+
+\titleformat{\section}{\rmfamily\Large\color{navy}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\sffamily\large\bfseries\color{navy}}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\sffamily\normalsize\bfseries\color{teal}}{}{0em}{}
+\titlespacing*{\section}{0pt}{18pt}{8pt}
+\titlespacing*{\subsection}{0pt}{12pt}{5pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\captionsetup{font={small,color=muted},labelfont=bf,margin=0.5cm}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{muted}Shadow Ship Spotter: team guide}
+\fancyhead[R]{\small\color{muted}Internal, not for submission}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\newtcolorbox{plain}[1][In plain words]{enhanced,breakable,frame hidden,colback=wash,arc=0pt,
+  borderline west={2pt}{0pt}{teal},left=8pt,right=8pt,top=5pt,bottom=5pt,
+  title={#1},coltitle=teal,fonttitle=\bfseries\small,attach title to upper={\par\smallskip}}
+\newtcolorbox{answer}{enhanced,breakable,frame hidden,colback=white,arc=0pt,
+  borderline west={1.2pt}{0pt}{navy!40},left=8pt,right=4pt,top=2pt,bottom=2pt}
+\newcommand{\qa}[2]{\textbf{\color{navy}#1}\par\vspace{-3pt}\begin{answer}#2\end{answer}}
+
+\begin{document}
+\sloppy
+
+\begin{center}
+{\rmfamily\fontsize{24}{28}\selectfont\color{navy}Shadow Ship Spotter\par}
+\vspace{4pt}
+{\large How it works, step by step, and how to answer questions about it\par}
+\vspace{6pt}
+{\small\color{muted}Internal guide for the team \textperiodcentered{} 2 December 2026 \textperiodcentered{} not part of the submission\par}
+\end{center}
+
+\begin{plain}[How to use this guide]
+Read Section~1 and the box below first: they are enough to follow both presentations. Sections 2 to 9 explain each part of the system in the order the data flows through it, each with an ``in plain words'' summary. Section~12 lists the questions the instructor is most likely to ask, with answers. The glossary at the end defines every technical term. All numbers are those of the report and the decks.
+\end{plain}
+
+\begin{plain}[The project in sixty seconds]
+Ships report their identity and position by radio (AIS), but many do not, and those are the ones that matter for illegal fishing and sanctions. Satellite radar (Sentinel-1) sees ships whether or not they report, through cloud and at night. The difficulty is that a radar image contains tens of thousands of bright points and only a few are ships, so an analyst cannot check them all.
+
+Shadow Ship Spotter \textbf{ranks} the bright points so that ships come first, using two machine-learning models: gradient-boosted trees on 14 measured features and a small convolutional neural network (CNN) that looks at the radar patch itself. It then \textbf{compares} each detection with the positions ships reported at the exact moment of the image, and labels it: matched, unmatched, fixed structure, or not enough information.
+
+Tested once on 131 radar images never used during development (11,751 ships checked by analysts):
+\begin{itemize}
+\item with a budget of 5 extra alerts per 100\,km$^2$, it finds \textbf{61.1\%} of the ships, against \textbf{25.4\%} for the usual brightness rule (95\% interval 57.0--65.6\%);
+\item to find 85\% of the ships it needs \textbf{6.7 times fewer} alerts than the brightness rule.
+\end{itemize}
+A web application lets an analyst pick a zone and a date, run the detection, and inspect the evidence for each detection.
+\end{plain}
+
+\tableofcontents
+
+% =====================================================================================
+\section{The problem and the users}
+
+\subsection{Ships that do not report their position}
+The \textbf{Automatic Identification System (AIS)} is a radio transponder through which ships broadcast their identity, position, speed and heading every few seconds to minutes. Terrestrial stations and satellites receive the messages. AIS is the main way to know where ships are, but:
+\begin{itemize}
+\item it is mandatory only for some vessel classes (large ships, and fishing vessels above a size that depends on the country);
+\item a transponder can be switched off, and some ships transmit false positions;
+\item reception is uneven: some coasts and hours are poorly covered, so a ship may transmit without being heard.
+\end{itemize}
+Paolo et al.\ (\textit{Nature}, 2024) estimated that \textbf{72--76\% of the world's industrial fishing vessels are not publicly tracked}. Illegal, unreported and unregulated fishing is estimated at US\$10--23.5 billion per year (Agnew et al.\ 2009). Switching AIS off is also a documented practice for moving sanctioned cargo.
+
+\subsection{Why satellite radar}
+\textbf{Synthetic aperture radar (SAR)} sends microwave pulses and records the echo. It works at night and through cloud, unlike optical images. Calm sea reflects the pulse away from the satellite and looks dark; a metal hull reflects it back and looks bright.
+
+We use \textbf{Sentinel-1}, the European Space Agency's radar satellites, which are free and image most coastal seas every few days. Each image (an \textit{acquisition}) covers a strip about 250\,km wide with 10\,m pixels, in two \textbf{polarisations}:
+\begin{itemize}
+\item \textbf{VV}: sent and received vertically. Strong echoes from ships, but also from waves.
+\item \textbf{VH}: sent vertically, received horizontally. The sea is much darker in VH, while metal structures still return a signal, so ships stand out more. This turns out to be the most useful information for our models.
+\end{itemize}
+The brightness of each pixel, once calibrated, is the \textbf{backscatter} $\sigma^0$ (``sigma nought''), usually expressed in decibels (dB).
+
+\subsection{The real difficulty: too many bright points}
+Seeing ships is not the hard part. The hard part is that waves, wind fronts, rocks, oil platforms, wind turbines, buoys, fish farms and image artefacts also produce bright points. A single 60\,$\times$\,60\,km window contains about \textbf{30,000} local bright maxima. On our test set there are \textbf{4.34 million} candidate points for \textbf{11,751} real ships: about \textbf{370 candidates per ship}.
+
+\begin{plain}
+The project is not ``detect ships'' but ``\textbf{rank} the bright points so that the few a human can check are the right ones''. That is why every result is expressed as a number of ships found for a given number of alerts to review.
+\end{plain}
+
+\subsection{Users, decision and benchmark}
+\begin{itemize}
+\item \textbf{Fisheries authorities and coast guards}: where to send analysts, aircraft or patrol boats.
+\item \textbf{Marine insurers}: exposure to vessels whose activity cannot be verified.
+\item \textbf{Banks} (trade finance, sanctions compliance): which areas, periods and voyages need enhanced due diligence.
+\end{itemize}
+All of them have a fixed review capacity. The decision the product supports is \textbf{which radar contacts to review, in which order}, and then which of them lack a reported position.
+
+The \textbf{benchmark} (what is done today, and what we must beat) is the \textbf{contrast rule} used by classic threshold detectors (called CFAR, constant false alarm rate): rank each bright point by how much brighter it is than the surrounding sea.
+
+% =====================================================================================
+\section{The data}
+
+\subsection{Radar images}
+The images are Sentinel-1 \textbf{GRD} products (Ground Range Detected: the standard ``amplitude image'' product), read from Microsoft's \textbf{Planetary Computer}, which hosts the full Sentinel-1 archive in a format that allows reading only a window of an image instead of the whole 1\,GB file. We always read the exact ESA product, identified by its full name, so that training, testing and the application use the same data.
+
+\subsection{Labels: which bright points are ships}
+\begin{itemize}
+\item \textbf{xView3-SAR} (Paolo et al.\ 2022) is a public competition dataset built by Global Fishing Watch and the US Defense Innovation Unit: 991 Sentinel-1 scenes in which ships were identified from AIS and by \textbf{human analysts}. A free account gives access to the labels.
+\item The labels were originally drawn on a re-processed version of the images. \textbf{SARFish} re-projected them onto the original GRD grid, which let us train on the same product the application uses.
+\item We only count labels that analysts \textbf{reviewed}. Points without a label are ``unreviewed background'': mostly sea clutter, but a few are real ships nobody labelled. This is why our precision is a lower bound (Section~8).
+\end{itemize}
+
+\subsection{Acquisitions and partitions}
+Every acquisition belongs to exactly one partition (Table~\ref{tab:parts}). Choices were made on validation only, and the final test was run once.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{@{}lrr>{\raggedright\arraybackslash}X@{}}
+\toprule
+Partition & Acquisitions & Reviewed ships & What it was used for\\
+\midrule
+Training & 29 & 2,281 & fitting both models\\
+Validation & 8 & 666 & every choice: model size, CNN epoch, blend weight, cut-offs\\
+Development test & 8 & 766 & one intermediate check\\
+Final test (xView3 public partition) & 131 & 11,751 & scored once, with frozen models\\
+\bottomrule
+\end{tabularx}
+\caption{Partitions. The final test covers 364,914\,km$^2$ of searched sea in three regions: North Sea, Norway and Iceland (64 acquisitions, 5,018 ships); Mediterranean and Adriatic (35, 3,509); West Africa (32, 3,224). Of the 150 public acquisitions, 19 were excluded beforehand: 9 with a different product version, 8 no longer available, 2 sharing a satellite pass with development data.}\label{tab:parts}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_study_area.pdf}
+\caption{Where the data come from (figure from the report).}
+\end{figure}
+
+\subsection{AIS data}
+\begin{itemize}
+\item \textbf{Danish Maritime Authority}: every AIS position in Danish waters, free, from 2006 to a few days ago. This gives \textbf{position-level} comparisons (our North Sea example).
+\item \textbf{Global Fishing Watch (GFW) API} (free token): worldwide AIS \textbf{presence} per hour on a 0.01° grid (about 1\,km), plus GFW's own radar and optical vessel detections, used as an independent check. Comparisons with GFW presence are at \textbf{cell level}, less precise than positions.
+\item A commercial source (LSEG) was tested and not retained: it only returned positions for selected vessels.
+\end{itemize}
+
+\subsection{Other inputs}
+ESA \textbf{WorldCover} (a 10\,m land-cover map) tells us which pixels are water, so land is never searched. The \textbf{EGM96 geoid} (the shape of mean sea level) is used to correct positions (Section~3).
+
+\subsection{The ``15 features'' requirement}
+The brief asks for a dataset with at least 15 features before feature engineering. Each observation is a radar image with two channels; for each candidate the CNN receives $5\times32\times32=5{,}120$ values, of which 2,048 are raw radar values (two channels of $32\times32$ pixels). The trees use 14 \textbf{engineered} features computed from those pixels. The instructor confirmed that the dataset is acceptable. If asked, say exactly that: the raw input is the image, the 14 features are derived from it, and the CNN works on the raw pixels directly.
+
+% =====================================================================================
+\section{The data loader: from the archive to calibrated pixels}
+
+\begin{plain}
+Before any model runs, the loader finds the right satellite image, downloads only the part we need, converts the raw numbers into physical brightness, works out where each pixel is on Earth, and marks which pixels are sea. Every file is checked against a recorded fingerprint so that the results can be reproduced exactly.
+\end{plain}
+
+\subsubsection{Step 1. Find the acquisition}
+Given a zone (a bounding box) and a date, the catalogue module queries Planetary Computer's \textbf{STAC} catalogue (a standard search interface for satellite images) and lists the Sentinel-1 acquisitions that cover the zone, with their exact time and how much of the zone they cover. In the application this is the ``Find imagery'' button.
+
+\subsubsection{Step 2. Check the identity and read a window}
+The loader checks the full product name, including its unique suffix, so that the image is exactly the one expected. It then reads only the pixel \textbf{window} covering the zone (at most about 80\,km on a side) for both polarisations, plus two small XML files: the \textbf{calibration} table and the \textbf{noise} table. Downloads are streamed, size-checked and fingerprinted (SHA-256 digests recorded in \texttt{data/splits/}). Completed files are published atomically and cached, so a second run is offline and instant.
+
+\subsubsection{Step 3. Calibrate}
+The raw pixel values (digital numbers, DN) are not physical quantities. The calibration table gives, for each pixel, a constant $A_\sigma$, and the backscatter is
+\[ \sigma^0 = \mathrm{DN}^2 / A_\sigma^2, \qquad \text{then } 10\log_{10}\sigma^0 \text{ in dB}. \]
+Thermal noise is \textbf{not} subtracted. We compared both variants with the xView3 images (the ``radiometric bridge'' check): neither matches everywhere, and subtracting the noise drives dark water to zero or negative power, which the contrast features cannot use.
+
+\subsubsection{A label convention found and fixed}
+Read literally, the SARFish label rows put reviewed ships a median 99\,km from their published positions. Counting rows from the other end of the image (\texttt{height $-$ 1 $-$ row}) fixed every acquisition, which we confirmed to the pixel. No documentation stated this convention; the code encodes it with the evidence.
+
+\subsubsection{Step 4. Geolocate}
+A GRD image comes with a grid of \textbf{ground control points} (GCPs) that link image rows and columns to longitude and latitude. They are computed for the ellipsoid (a mathematical Earth), not for the true sea surface, which shifts positions sideways by a few tens of metres. We correct each control point with $\Delta = (z-N)\cot\theta$, where $N$ is the geoid height, $z$ the surface height and $\theta$ the incidence angle. On 4,268 reviewed ships the median position error fell from \textbf{24.7\,m to 5.5\,m}. This matters because the AIS comparison works at the scale of a few hundred metres.
+
+\subsubsection{Step 5. Water mask}
+WorldCover tiles are re-sampled into the radar's geometry. Only water pixels (with a margin) are searched, and the searched area in km$^2$ is recorded, because our workload metric is per 100\,km$^2$ of sea.
+
+\subsubsection{Reproducibility and tests}
+Every input of every experiment is pinned by its digest; each stage refuses to overwrite an existing output; the code has 148 automated tests (data sources, caching, geometry, models, AIS matching, API) and 5 tests for the web interface. The loader modules live in \texttt{src/shadow\_ship\_spotter/data/} (catalogue, imagery, geometry, download, storage, HTTP, AIS sources) and \texttt{ml/grd.py} (calibration, geolocation, water).
+
+% =====================================================================================
+\section{Step 1 of the model: finding candidates (the benchmark)}
+
+\begin{plain}
+We look for pixels that are much brighter than the sea around them. Each one becomes a \textbf{candidate}. Ranking candidates by this brightness ratio is the benchmark the learned models must beat.
+\end{plain}
+
+For each pixel $p$ and each polarisation $b$ (VV or VH), the \textbf{contrast} is the pixel's backscatter divided by the mean backscatter of a ring of sea around it, between 40 and 120\,m away (4 to 12 pixels):
+\[ \kappa_b(p) = \frac{\sigma^0_b(p)}{\beta_b(p)} \qquad\text{(and $\bar\kappa_b$ with the $3\times3$ average instead of the single pixel).} \]
+A pixel is a candidate if its combined contrast $s_0=\max\{0.45\max_b\kappa_b,\ \max_b\bar\kappa_b\}$ is at least 2.25, it is the brightest pixel in its $7\times7$ neighbourhood, at least 35\% of its ring is valid water, and no stronger candidate lies within 8 pixels. This is deliberately permissive: it keeps nearly all real ships, together with tens of thousands of false candidates per image.
+
+The \textbf{benchmark} ranks candidates by $s_0$. The learned models re-rank the same candidates, so the comparison is fair: same candidates, same queues, same rule to set the cut-offs.
+
+% =====================================================================================
+\section{Model 1: gradient-boosted trees on 14 features}
+
+\begin{plain}
+For every candidate we measure 14 numbers (how bright it is, how it compares with the sea around it, its shape, whether it is near land, how crowded the area is). A \textbf{decision tree} asks a sequence of yes/no questions about these numbers. \textbf{Gradient boosting} builds 400 small trees one after the other, each one correcting the mistakes of the previous ones. The sum of their answers is a score: high means ``looks like a ship''.
+\end{plain}
+
+\subsection{The 14 features}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Feature & Meaning\\
+\midrule
+\texttt{vv\_point}, \texttt{vh\_point} & contrast of the brightest pixel with the surrounding sea, in VV and VH\\
+\texttt{vv\_patch}, \texttt{vh\_patch} & the same with the $3\times3$ average (less sensitive to noise)\\
+\texttt{vv\_db}, \texttt{vh\_db} & brightness at the peak, in dB\\
+\texttt{local\_vv\_db}, \texttt{local\_vh\_db} & typical brightness of the surrounding 110\,m patch (sea state)\\
+\texttt{bright\_extent} & how spread out the bright spot is (ships are compact)\\
+\texttt{elongation} & how elongated it is (ships are often elongated; waves less so)\\
+\texttt{signal\_fraction} & share of the patch that is bright\\
+\texttt{mapped\_water}, \texttt{water\_fraction} & whether the peak is on mapped water, and how much of the patch is water (near-shore cases)\\
+\texttt{neighbours\_200m} & number of other candidates within 200\,m (clutter, fish farms)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_features.pdf}
+\caption{Distribution of some features for ships, reviewed non-ships and background (figure from the report). Ships have much higher VH contrast.}
+\end{figure}
+
+\subsection{Training}
+\begin{itemize}
+\item \textbf{Rows}: 2,281 reviewed ships, 885 reviewed non-ships (objects an analyst looked at and rejected) and 174,000 background candidates from the 29 training acquisitions.
+\item \textbf{Weights}: in each acquisition, the ships together weigh 0.5, the reviewed non-ships 0.1 and the background 0.4. This stops the 174,000 background rows from drowning the 2,281 ships, and stops a few crowded images from dominating.
+\item \textbf{Hyper-parameters}: 400 trees, depth 5, learning rate 0.05, at least 8 rows per leaf. Chosen on validation by the smallest number of extra alerts needed to reach 90\% recall: 64 trees (63.7 alerts per 100\,km$^2$), 200 trees depth 3 (61.4), 200 trees depth 5 (54.4), \textbf{400 trees depth 5 (53.1)}.
+\item \textbf{Why this model}: the features have different scales and interact non-linearly (a bright point near land means something different from one offshore); trees handle that with little tuning and train in minutes.
+\item \textbf{Assumption}: rows are treated as independent given the weights. They are not (candidates of one image share the weather), which is why we split and compute intervals by acquisition, not by row.
+\end{itemize}
+This model is called ``v3'' in the code (\texttt{ml/candidate\_priority.py}).
+
+% =====================================================================================
+\section{Model 2: a convolutional neural network on the radar patch}
+
+\begin{plain}
+Instead of 14 summary numbers, the CNN looks at a small image around each candidate (320\,m $\times$ 320\,m) and learns by itself which patterns mean ``ship''. It sees the shape of the bright spot, its surroundings and its ``side lobes'' (the cross-shaped streaks that ships produce in radar images).
+\end{plain}
+
+\subsection{Input: five channels of $32\times32$ pixels}
+\begin{figure}[H]
+\centering
+\begin{tabular}{ccccc}
+\includegraphics[width=2.3cm]{chan_vv.png} & \includegraphics[width=2.3cm]{chan_vh.png} & \includegraphics[width=2.3cm]{chan_vv_rel.png} & \includegraphics[width=2.3cm]{chan_vh_rel.png} & \fbox{\includegraphics[width=2.2cm]{chan_water.png}}\\
+\small VV (dB) & \small VH (dB) & \small VV relative & \small VH relative & \small water mask
+\end{tabular}
+\caption{The five input channels for one real ship from a test image. ``Relative'' means minus the median of the patch, which removes the effect of the overall sea brightness. The water mask is all water here, so it is uniformly white.}
+\end{figure}
+
+\subsection{Architecture, layer by layer}
+\begin{enumerate}
+\item \textbf{Block 1}: two $3\times3$ convolutions with 16 filters each. A convolution slides a small $3\times3$ pattern detector over the image; each filter learns one pattern (an edge, a bright dot, a streak). Each convolution is followed by \textit{batch normalisation} (rescales the values to stabilise training) and \textit{ReLU} (keeps positive responses, sets negatives to zero). Then \textit{max pooling} halves the resolution to $16\times16$ by keeping the strongest response in each $2\times2$ square.
+\item \textbf{Block 2}: the same with 32 filters, then pooling to $8\times8$.
+\item \textbf{Block 3}: the same with 64 filters, at $8\times8$.
+\item \textbf{Global pooling}: for each of the 64 filters, the average and the maximum over the $8\times8$ map, giving 128 numbers that summarise the patch.
+\item \textbf{Head}: a dense layer of 64 units with ReLU, \textit{dropout} 0.2 (randomly switches off 20\% of units during training, against over-fitting), and a final unit that outputs one score $z$ (a logit: high means ship).
+\end{enumerate}
+About \textbf{81,000 parameters} in total: small on purpose, because there are only 2,281 ship examples.
+
+\subsection{Training}
+\begin{itemize}
+\item \textbf{Examples}: the same 2,281 ships and 885 non-ships, plus \textbf{87,000 ``hard'' background patches}: background candidates that the trees already score highly, at most 3,000 per acquisition and at least 250\,m from any label. Training on hard cases teaches the CNN what the trees get wrong.
+\item \textbf{Loss}: weighted binary cross-entropy, with the same class weights as the trees.
+\item \textbf{Optimiser}: AdamW (weight decay $10^{-4}$), one-cycle learning-rate schedule up to $2\times10^{-3}$, batches of 256, 12 epochs, random horizontal and vertical flips (a ship is a ship whichever way up). About 18 minutes on a laptop CPU.
+\item \textbf{Assumption}: the evidence is local and does not depend on where in the patch it is (translation invariance). The occlusion analysis (Section~8) confirms that 96\% of the evidence lies within 80\,m of the peak.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{fig_training.pdf}
+\caption{CNN training: loss and validation workload per epoch (figure from the report). Epoch 11 was selected on validation.}
+\end{figure}
+
+% =====================================================================================
+\section{Combining the two models into review queues}
+
+\begin{plain}
+The final score is a weighted average: one quarter trees, three quarters CNN. The analyst sees the candidates sorted by this score. Two cut-offs define two lists: a short one for a tight budget and a longer one that catches most ships.
+\end{plain}
+
+\begin{itemize}
+\item \textbf{Pre-filter}: only candidates that the trees score above a threshold are passed to the CNN. The threshold keeps 97\% of the validation ships and removes most of the clutter.
+\item \textbf{Blend}: $s = 0.25\,F + 0.75\,z$, where $F$ is the trees' score and $z$ the CNN's. The weight 0.25 and the epoch 11 were chosen on validation among the weights 0, 0.25, 0.5 and 0.75, by the smallest number of extra alerts at 90\% recall.
+\item \textbf{Two queues}, with cut-offs frozen on validation:
+  \begin{itemize}
+  \item \textbf{high-recall queue}: the cut-off that reached 90\% of the validation ships;
+  \item \textbf{budget queue}: the cut-off that produced 5 extra alerts per 100\,km$^2$ on validation (about 125 alerts on a $50\times50$\,km zone).
+  \end{itemize}
+\end{itemize}
+The budget queue is what an analyst with limited time reviews; the high-recall queue is for a thorough search. The benchmark and the trees alone received exactly the same treatment, with their own cut-offs.
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.92\textwidth,page=5]{quant_deck.pdf}}
+\caption{The whole pipeline, as shown in the quant deck (slide 5).}
+\end{figure}
+
+% =====================================================================================
+\section{Evaluation: how we know it works}
+
+\subsection{No leakage}
+\begin{itemize}
+\item \textbf{Split by acquisition}, never by candidate: two candidates of one image share weather and sea state, so mixing them between training and test would inflate the scores.
+\item \textbf{Every choice on validation only}: model size, epoch, blend weight, pre-filter and both cut-offs.
+\item \textbf{Final test once}: the model files were frozen and fingerprinted, then the 131 public acquisitions were scored once. Two acquisitions from the same satellite pass as development data were excluded beforehand.
+\item \textbf{Labels and AIS never enter the features}. AIS is only used after ranking.
+\item \textbf{Time}: the images are from 2020 at different places; we do not forecast, so ``future'' leakage cannot occur, but spatial dependence can, hence the results by region.
+\end{itemize}
+
+\subsection{The metrics}
+\begin{itemize}
+\item \textbf{Recall}: the share of the reviewed ships that appear in the queue (matched one-to-one to a candidate within 200\,m).
+\item \textbf{Workload}: the number of \textbf{additional alerts per 100\,km$^2$} of searched sea, i.e.\ alerts that are not a reviewed ship. We use this rather than accuracy because the client's constraint is a number of alerts to review, and zones differ in size.
+\item \textbf{Why not accuracy or AUC}: with 370 candidates per ship, a model that says ``no ship'' everywhere is 99.7\% accurate. What matters is how many ships are found for a given review effort.
+\item \textbf{Precision} (share of alerts that are ships) is only a \textbf{lower bound}, because some unlabelled candidates are real ships.
+\end{itemize}
+
+\subsection{Confidence intervals: the bootstrap}
+\begin{plain}
+To know how much the result could change with a different set of images, we redraw the 131 test images at random with replacement 2,000 times, recompute every metric each time, and take the middle 95\% of the results as the interval. All models are evaluated on the same redraws, so their differences are compared fairly (``paired'').
+\end{plain}
+
+\subsection{Results}
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Ranker & Recall at 5 alerts/100\,km$^2$ & Alerts/100\,km$^2$ for 85\% recall\\
+\midrule
+Contrast rule (benchmark) & 25.4\% (22.7--28.5) & 159.7\\
+Gradient-boosted trees & 49.1\% (44.5--54.1) & 40.3\\
+CNN alone & 57.5\% (53.5--61.8) & 24.9\\
+\textbf{CNN + trees blend} & \textbf{61.1\% (57.0--65.6)} & \textbf{23.8}\\
+\bottomrule
+\end{tabular}
+\caption{Final test, 131 acquisitions. Intervals: 95\% scene bootstrap.}
+\end{table}
+\begin{itemize}
+\item \textbf{+35.8 points} of recall over the benchmark at the budget (32.0--39.3); \textbf{6.7 times} fewer alerts for 85\% recall (5.0--8.7).
+\item \textbf{+12.1 points} over the trees alone (10.4--13.8); 33--42\% fewer alerts at equal recall.
+\item Frozen queues: high-recall queue \textbf{85.8\%} (83.1--88.3) at 26.4 alerts/100\,km$^2$ (it missed its 90\% target); budget queue \textbf{59.2\%} (56.5--62.0) at 4.6 alerts.
+\item By region (recall at the budget, blend vs trees): West Africa 79.1\% vs 73.8\%; Mediterranean 65.1\% vs 53.9\%; North Sea 51.9\% vs 38.3\%.
+\item Budget queue of the blend: 23,625 alerts, 6,955 ships found, 4,796 missed, 1,094 reviewed non-ships, 15,576 alerts on unreviewed points. Precision $\ge$ 29.4\%, F1 $\ge$ 0.393.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{s_tradeoff.pdf}
+\caption{Ships found against extra alerts. Higher and further left is better. The navy curve (our product) is above the benchmark (grey) everywhere up to 90\% recall.}
+\end{figure}
+
+\subsection{What drives the predictions}
+\begin{itemize}
+\item \textbf{Permutation importance} (trees): shuffle one group of features among the candidates of each image and measure how much recall drops. VH contrast costs 44.8 points, peak brightness 19.6, local sea level 18.7, shape 8.6, water context 5.2, VV contrast 1.8, crowding $-0.5$ (no effect).
+\item \textbf{Blend}: shuffling the CNN score drops recall from 61.1\% to 6.8\%; shuffling the trees' score drops it to 50.9\%. The CNN carries the result.
+\item \textbf{Occlusion} (CNN): hide each $40\times40$\,m block of the patch and see how the score changes: 96\% of the evidence lies within 80\,m of the peak.
+\item \textbf{Channel ablation} (CNN): removing VH lowers the score by 7.0, removing VV by 1.0; relative contrast matters more than absolute level (4.4 vs 1.4).
+\end{itemize}
+\begin{plain}
+Both models mostly look at one thing: how much brighter the point is than the sea \textbf{in VH}. That makes physical sense: metal reflects into VH, the sea hardly does.
+\end{plain}
+
+% =====================================================================================
+\section{Comparing detections with AIS}
+
+\begin{plain}
+For each detection, we work out where each AIS-reporting ship was at the exact second the radar imaged that spot, correct for a known radar distortion of moving ships, then pair detections and ships one-to-one if they are within 300\,m. Detections are labelled matched, unmatched, fixed structure, or not enough information.
+\end{plain}
+
+\subsection{Position at the right moment}
+A radar image is built line by line as the satellite moves, so each row of the image has its own acquisition time, a few seconds apart across a zone. For each ship we interpolate between its two AIS reports around that time (if both are within 10 minutes), or extrapolate from one report within 3 minutes using its speed and heading.
+
+\subsection{The radar shift of moving ships}
+A ship moving towards or away from the satellite appears \textbf{shifted along the satellite's track} in a radar image (the ``train off the track'' effect), by $\Delta = -R\,v_r/V$: $R$ is the distance to the satellite (roughly 800--950\,km), $v_r$ the ship's speed towards the radar and $V\approx7{,}590$\,m/s the satellite's speed. A ship at 10 knots can appear several hundred metres away from its true position. Correcting it reduced the median error on moving ships from \textbf{286\,m to 24\,m}.
+
+\subsection{One-to-one matching and the 300 m gate}
+Detections and corrected AIS positions are paired so that each ship matches at most one detection and vice versa (the Hungarian algorithm), within 300\,m. To check that matches are not coincidences, we shifted all AIS positions by 2--5\,km and redid the matching 100 times: in the North Sea case, \textbf{38} budget-queue detections matched at 300\,m against \textbf{1.7} by chance (GBDT queues of the reproducible run).
+
+\subsection{The four statuses}
+\begin{enumerate}
+\item \textbf{Matched}: paired with an AIS ship.
+\item \textbf{Fixed structure}: otherwise, if it reappears within 30\,m on another pass of the same area within 30 days, or lies within 150\,m of mapped infrastructure (platforms, turbines). Ships move; structures do not.
+\item \textbf{Unmatched}: otherwise, if AIS reception is \textbf{demonstrated} nearby (a ship reporting at least once a minute within 10\,km). Only then is the absence of AIS informative.
+\item \textbf{Insufficient AIS information}: otherwise. We do not know if the ship was silent or simply not heard.
+\end{enumerate}
+\begin{plain}
+\textbf{An unmatched detection is a lead for review, not proof of anything.} It may be a ship without AIS, a ship whose AIS was not received, a small boat not required to carry AIS, or a false alarm. Say this every time.
+\end{plain}
+
+\subsection{The Pingtan case: why context matters}
+Off Pingtan Island (Taiwan Strait), almost none of our detections matched AIS on an early-morning pass. Rather than conclude ``hundreds of dark ships'', we checked GFW's own independent detector on the same strip: it matched 56\% of its detections on evening passes (10:01--10:09 UTC, 18:00 local) and \textbf{none} on early-morning passes (21:51 UTC, 05:51 local). On the 27 November early pass, GFW found 39 vessels, all of which we also detected, and matched none of them to AIS. The match rate depends on the observing system and the hour, not only on the fleet. On the 24 November pass, \textbf{54.9\%} of our 563 budget detections reappeared within 30\,m on other passes (against 1.2\% by chance): fish farms and structures. This is why the application reports the AIS share to expect at that place and hour, and the fixed-structure check.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.48\textwidth]{s_gate.pdf}\hfill
+\includegraphics[width=0.4\textwidth]{s_pass_time.pdf}
+\caption{Left: matches against the gate, North Sea, compared with chance. Right: GFW's match rate by pass time off Pingtan.}
+\end{figure}
+
+% =====================================================================================
+\section{The application}
+
+\subsection{Architecture}
+\begin{itemize}
+\item \textbf{Frontend}: a React web application (TypeScript, Leaflet map). It is a single page: the map on the left, the control panel on the right.
+\item \textbf{Backend}: a FastAPI server in Python. Main endpoints: \texttt{/api/scenes} (find imagery), \texttt{/api/detections} (start a detection job), \texttt{/api/jobs/\{id\}} (progress), \texttt{/api/detections/\{key\}} (result as GeoJSON), \texttt{/radar.png} (radar image), \texttt{/export.zip}, \texttt{/api/coverage} (planning layers), \texttt{/api/ais/sources} and several \texttt{/api/context/...} routes for GFW layers.
+\item \textbf{Jobs and cache}: a detection runs as a background job (download, calibrate, find candidates, score, match AIS) with visible progress, in about a minute for a new zone. Results are cached by a key made of the request and the model fingerprint, so a cached zone opens instantly.
+\item \textbf{Command line}: \texttt{run.py detect} runs the same pipeline without the interface; \texttt{run.py serve} starts the server.
+\end{itemize}
+
+\subsection{What the user does}
+\begin{enumerate}
+\item \textbf{Choose a zone} (draw it, max 60\,km per side) and turn on the \textbf{planning layers}: days with Sentinel-1 images ($\pm$7 days), footprints on the date, and AIS availability.
+\item \textbf{Choose a date}: the strip of 15 days shows which days have images; ``Find imagery'' lists the acquisitions.
+\item \textbf{Choose the AIS source}: Danish positions where available, otherwise GFW cell-level presence, or none.
+\item \textbf{Reveal hidden vessels}: runs the job, then shows detections coloured by status. The \textbf{Radar} view shows the actual radar image under the detections.
+\item \textbf{Inspect}: counts per status, the evidence panel (AIS share expected at this place and hour, GFW's detections on the same pass, the fixed-structure check, and a one-sentence reading), and for each detection its radar patch, score, rank, queue and reason. \textbf{Export} downloads everything as a zip.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{map_app_north_sea.png}\hfill
+\includegraphics[width=0.24\textwidth]{map_app_evidence.png}
+\caption{Left: the North Sea example after ``Reveal''. Right: the evidence panel.}
+\end{figure}
+
+% =====================================================================================
+\section{How we compare with existing work}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+System & What it does & How we compare\\
+\midrule
+GFW / Paolo et al.\ 2024 (\textit{Nature}) & Global detection on 753,030 Sentinel-1 scenes, vessel length and type, probabilistic AIS matching & More complete and global; the reference for detection. We do not estimate length or type.\\
+xView3 winner (2021--22) & Best detection on a public benchmark (aggregate score 0.618, detection F1 0.770) & Better pure detector on full scenes; no AIS comparison. Scores are not comparable with ours (different metric).\\
+Park et al.\ 2020 (\textit{Science Advances}) & Multi-sensor study of dark fleets in North Korean waters & A one-off scientific study, not a tool.\\
+Wang et al.\ 2026 (\textit{Remote Sensing}) & Optical detector and AI-assisted screening of dark vessels & Optical (needs daylight, no cloud); we use radar.\\
+Skylight (Allen Institute) & Operational platform for authorities & Mature product; performance not published.\\
+Hackathon prototypes & Demonstrations (OceanGuard, sat\_tracker, \ldots) & Ours has a proper test protocol and a more careful AIS comparison.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+\begin{plain}[How to answer ``how good is it compared with the state of the art?'']
+``Global Fishing Watch and the xView3 winners are better detectors: they process whole images and estimate size and type, at global scale. Our contribution is different: a ranking tuned to an analyst's review budget, tested once on 131 unseen images with confidence intervals, trained on the exact product we deploy, and an AIS comparison that corrects positions to the second and says when the absence of AIS is not informative. The numbers from different studies cannot be compared directly, because the data and metrics differ.''
+\end{plain}
+
+% =====================================================================================
+\section{Limitations and next steps}
+\begin{itemize}
+\item The 90\% target of the high-recall queue was not reached on the test (85.8\%): a cut-off chosen on 8 images does not transfer exactly.
+\item The North Sea is the hardest region (51.9\% at the budget): rough seas, wind farms, busy coasts.
+\item Trained on European and West African waters only; on Chinese coasts, fish-farm posts and islets look like ships to the CNN.
+\item Precision is understated because some unlabelled candidates are real ships.
+\item The intervals describe the variability across images, not what would happen in a completely new region.
+\item AIS is incomplete; an unmatched detection is never proof.
+\item Sentinel-1 does not image the open South China Sea, and small boats are often missed at 10\,m resolution.
+\end{itemize}
+\textbf{With more time}: use the persistence check to collect ``hard negatives'' (structures) automatically; get reviewed labels in Asian waters and run a new frozen test there; output calibrated probabilities instead of ranks; estimate length and type; model AIS reception probabilistically, as GFW does.
+
+% =====================================================================================
+\section{Questions the instructor may ask}
+
+\subsection{Problem and use case}
+\qa{Who would pay for this, and what decision does it change?}{Fisheries authorities and coast guards deciding where to send patrols and analysts; insurers and banks deciding which vessels, areas and voyages need enhanced due diligence. It changes which radar contacts are reviewed first under a fixed review capacity.}
+\qa{What is the value in numbers?}{For a $50\times50$\,km zone, finding 85\% of the ships takes about 600 alerts instead of 4,000 with the brightness rule (6.7 times fewer). With a fixed budget of 125 alerts, it finds 61\% of the ships instead of 25\%. At an assumed 30 seconds per alert, about 5 hours of analyst time instead of 33 per zone and image. The 30 seconds is an assumption, not a measurement.}
+\qa{What is the benchmark and why that one?}{The contrast rule of classic CFAR detectors: rank bright points by their brightness relative to the surrounding sea. It is what threshold-based monitoring does today. All models use the same candidates and the same procedure to set cut-offs, so the comparison is fair.}
+
+\subsection{Data and leakage}
+\qa{Where do the labels come from, and are they reliable?}{From xView3-SAR, where analysts reviewed ships using AIS and visual inspection; SARFish re-projected them onto the original images. We only count reviewed labels. Some unlabelled points are real ships, so our precision is a lower bound and our recall is measured on reviewed ships only.}
+\qa{How did you prevent leakage?}{Split by acquisition, all choices on validation, frozen model files, one final test on 131 untouched images, exclusion of the 2 images sharing a satellite pass with development data, and no labels or AIS in the features.}
+\qa{Why split by acquisition and not randomly?}{Candidates in the same image share weather, sea state and traffic. A random split would put near-identical conditions in training and test and overstate performance.}
+\qa{Is there a time dimension?}{The images are cross-sectional (2020, different places). We do not forecast, so there is no future information to leak; the relevant dependence is spatial, which is why results are reported by region.}
+\qa{Do you have 15 features?}{The raw data are radar images: the CNN works on $5\times32\times32$ values per candidate, 2,048 of them raw radar pixel values. The trees use 14 features engineered from those pixels. The instructor confirmed the dataset is acceptable.}
+\qa{Why did you exclude 19 acquisitions?}{9 had a different product version than the labels, 8 were no longer available, and 2 came from the same satellite pass as development data (possible leakage). All were excluded before scoring.}
+
+\subsection{Methods}
+\qa{Why gradient-boosted trees?}{Features on different scales with non-linear interactions, a few thousand positive examples, fast to train, and interpretable through permutation importance.}
+\qa{Why a CNN, and why so small?}{The radar patch contains shape and context that 14 numbers cannot summarise (side lobes, compactness, surroundings). With only 2,281 ship examples, a small network (81,000 parameters) with dropout and augmentation avoids over-fitting.}
+\qa{How were the hyper-parameters chosen?}{On the 8 validation images only, by one rule: the fewest extra alerts needed to reach 90\% recall. Trees: 400 trees of depth 5, learning rate 0.05 (best of four settings). CNN: epoch 11 of 12 and blend weight 0.25 (of 0, 0.25, 0.5, 0.75).}
+\qa{Why blend the two models instead of using the CNN alone?}{The CNN alone is already better than the trees, but adding a quarter of the trees' score raised recall at the budget from 57.5\% to 61.1\% on the test. The trees also act as a pre-filter that removes most clutter cheaply.}
+\qa{How do you handle class imbalance?}{Class weights per acquisition (ships 0.5, reviewed non-ships 0.1, background 0.4), hard background examples for the CNN, and a metric (recall at a fixed workload) that does not reward predicting ``no ship''.}
+\qa{What are the models' assumptions?}{Trees: rows independent given the weights (handled by splitting and bootstrapping by image). CNN: local, translation-invariant evidence (confirmed by occlusion). Benchmark: a homogeneous sea around the target.}
+
+\subsection{Evaluation and results}
+\qa{What does ``recall at 5 alerts per 100\,km$^2$'' mean?}{If the analyst can afford 5 extra alerts per 100\,km$^2$ of sea (125 on a $50\times50$\,km zone), the share of the real ships that are in that list: 61.1\% for us, 25.4\% for the benchmark.}
+\qa{Why not accuracy, F1 or AUC?}{With 370 candidates per ship, accuracy is meaningless; AUC averages over operating points the client will never use. The client's constraint is a number of alerts, so we measure ships found per alert. We also report precision and F1, as lower bounds.}
+\qa{What does the confidence interval mean?}{If we had drawn a different set of 131 images from the same population, the recall would very likely be between 57.0\% and 65.6\%. It comes from 2,000 bootstrap redraws of whole images.}
+\qa{Is the improvement significant?}{Yes: the paired interval of the difference with the benchmark is +32.0 to +39.3 points, and with the trees +10.4 to +13.8 points; neither includes zero.}
+\qa{Why did the high-recall queue miss its 90\% target?}{Its cut-off was set on 8 validation images; on 131 new images the same cut-off gave 85.8\%. A limitation we report, not hide.}
+\qa{What drives the predictions?}{VH contrast with the surrounding sea, for both models (44.8 recall points lost when shuffled for the trees; VH ablation lowers the CNN score most). 96\% of the CNN's evidence lies within 80\,m of the peak.}
+\qa{Where does it work worst?}{North Sea, Norway and Iceland (51.9\% at the budget against 79.1\% in West Africa), and on unfamiliar coasts with fish farms.}
+
+\subsection{AIS comparison}
+\qa{How do you match detections with AIS?}{AIS positions are interpolated to the exact time each image row was acquired, corrected for the radar shift of moving ships, then paired one-to-one within 300\,m.}
+\qa{Why 300\,m, and could matches be by chance?}{Matches rise steeply up to about 200\,m and slowly after; by shifting AIS by 2--5\,km we measured chance matches: 1.7 against 38 real ones at 300\,m in the North Sea case.}
+\qa{Does ``unmatched'' mean illegal?}{No. It means no AIS position although AIS reception was demonstrated nearby. It is a lead for review. The ship may be small, out of range, or a false alarm.}
+\qa{Why do you see so few matches off Pingtan?}{AIS coverage there depends on the hour: GFW's own detector matched 56\% on evening passes and none on early-morning passes. Many detections are also fish farms (55\% reappear on other passes). The application shows this context instead of claiming hundreds of dark ships.}
+
+\subsection{Application, comparison and AI}
+\qa{What does the application add to the model?}{Planning (where images and AIS exist), the detection job, the radar view, the AIS comparison with statuses, the evidence panel and exports, in one interface.}
+\qa{How does it compare with Global Fishing Watch?}{GFW is the reference for global detection, with vessel length and type. We do not claim to beat it. Our focus is a review queue sized to a client's budget, a single frozen test with intervals, and an explicit AIS status.}
+\qa{How did you use AI tools?}{Claude Code wrote and ran much of the code and drafted the documents, under our direction; we set the questions, the protocol and the order of experiments, provided the data access, and checked every result with automated tests, reproduction from fingerprinted inputs and independent cross-checks (for example against GFW's detector). The report's appendix lists the tools, tasks, main prompts and checks.}
+\qa{What would you do with more time?}{Labels from Asian waters and a new test there; hard negatives from the persistence check; calibrated probabilities; length and type estimation; a probabilistic model of AIS reception.}
+
+% =====================================================================================
+\section{Glossary}
+\begin{description}[style=nextline,leftmargin=0.6cm,itemsep=1pt,font=\bfseries\color{navy}]
+\item[Acquisition] One Sentinel-1 image (one pass of the satellite over an area).
+\item[AIS] Automatic Identification System: radio messages with a ship's identity and position.
+\item[Backscatter ($\sigma^0$)] Calibrated radar brightness of a pixel, often in dB.
+\item[Bootstrap] Redrawing the test images at random many times to measure how much a result could vary.
+\item[Candidate] A bright local maximum in the radar image that could be a ship.
+\item[CFAR] Constant false alarm rate: classic radar detection by comparison with the local background.
+\item[CNN] Convolutional neural network: a model that learns visual patterns from images.
+\item[Cut-off] The score threshold that defines a queue.
+\item[Epoch] One pass of training over all the training examples.
+\item[GBDT] Gradient-boosted decision trees: many small trees built one after another, each correcting the previous ones.
+\item[Geoid] The shape of mean sea level, used to correct positions.
+\item[GFW] Global Fishing Watch, a non-profit that publishes vessel activity data and an API.
+\item[GRD] Ground Range Detected: the standard Sentinel-1 image product.
+\item[Leakage] Information from the test set (or the future) reaching the model during training or tuning.
+\item[Logit] The raw output score of a classifier before conversion to a probability.
+\item[Permutation importance] The drop in performance when one feature is shuffled.
+\item[Polarisation (VV, VH)] The orientation of the radar wave sent and received.
+\item[Queue] The ordered list of alerts shown to the analyst (budget or high-recall).
+\item[Recall] Share of the real ships that are found.
+\item[SAR] Synthetic aperture radar.
+\item[Sentinel-1] The European radar satellites (1A, 1B, 1C, 1D); the 2026 images in the application come from 1C and 1D.
+\item[Workload] Additional alerts per 100\,km$^2$ of searched sea.
+\item[xView3-SAR] The labelled radar dataset used for training and testing.
+\end{description}
+
+\end{document}

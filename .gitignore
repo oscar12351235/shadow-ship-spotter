@@ -38,3 +38,15 @@ data/processed/
 # Built report preview (embeds every figure); the PDFs are the deliverables
 deliverables/out/report.html
 deliverables/out/*.zip
+
+# LaTeX build products
+deliverables/paper/*.aux
+deliverables/paper/*.log
+deliverables/paper/*.bbl
+deliverables/paper/*.blg
+deliverables/paper/*.out
+deliverables/paper/main.pdf
+# Slide decks: Beamer build products (copied to deliverables/out/*_deck.pdf by build.py)
+deliverables/slides/*.pdf
+deliverables/slides/fonts/
+deliverables/guide/*.pdf

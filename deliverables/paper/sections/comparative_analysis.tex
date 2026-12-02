@@ -1,0 +1,33 @@
+\section{Comparative analysis}\label{sec:comparison}
+
+We compared the system with the peer-reviewed studies, benchmark solutions, open implementations, prototypes and operational platforms listed in Supplementary \cref{tab:s-sources}, distinguishing evidence types: peer-reviewed findings, competition benchmarks, author-reported results of open repositories, and descriptions of commercial or non-profit platforms. Each source was consulted on 2 December 2026. Eight hackathon project pages (DarkWatch, Know Your Vessel, Ghost Hunter, SAMUDRANETRA AI, Fishy, DarkFleet, Pelagos and the OceanGuard AI page) returned HTTP 403 to automated access, and the full text of \citet{sorensen2024} was not retrievable; their capabilities are recorded as not assessed rather than absent. \Cref{tab:comparison} summarises the principal dimensions; the full matrices are in Supplementary \cref{tab:fullcomparison,tab:s-detection,tab:s-ais,tab:s-validation}.
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\caption{Condensed comparison with academic systems, open prototypes and operational platforms (full matrix: Supplementary \cref{tab:fullcomparison}; detailed dimensions: \cref{tab:s-detection,tab:s-ais,tab:s-validation}). V: verified in this study or in the cited peer-reviewed or benchmark source; R: reported by the authors; --: not reported in the available evidence (not evidence of absence). Performance figures are not comparable across rows: datasets, label definitions, matching radii and metrics differ.}
+\label{tab:comparison}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+System & Imagery and detection & AIS correlation & Validation and reported performance \\
+\midrule
+This study & S1 GRD (native), VV+VH; CFAR-type candidates ranked by GBDT (14 features) and CNN ($5\times32\times32$) (V) & Row-time interpolation, azimuth motion correction, one-to-one assignment within 300\,m, reception rule, persistence and expected-rate diagnostics (V) & Frozen single test on 131 acquisitions, scene bootstrap: recall 61.1\% at 5 extra alerts/100\,km$^2$ (V) \\
+\citet{paolo2024} & S1 (753,030 scenes) and S2, global coastal waters; CFAR + ResNet presence and length; ConvNeXt classifiers (V) & Probabilistic AIS position rasters with a detection-recall model (V) & Held-out tiles: presence F1 0.97, length $R^2$ 0.84; $>$70\% detection of 25-m vessels (V) \\
+\citet{paolo2022xview3}, \citet{bloodaxe2021} & 991 analysis-ready S1 scenes; dense point detector, EfficientNet U-Net ensemble (V) & Used to construct labels, not part of the task & Hidden holdout: aggregate 0.618, detection F1 0.770, near-shore F1 0.531 (V) \\
+\citet{park2020} & Optical (PlanetScope, SkySat), SAR, VIIRS; CNN for pair trawlers (V) & AIS extrapolated to image time (method not detailed) & Lower-bound vessel counts validated against coast-guard data (V) \\
+\citet{wang2026agent} & Gaofen-6 optical; YOLO11n-OBB (V) & $\pm$10\,min, adaptive radius from 500\,m, trajectory recheck, LLM screening (V) & Detector precision 84.8\%, recall 78.0\%; blind review of 120 cases (V) \\
+\midrule
+Open prototypes & sat\_tracker: S1, xView3 second-place model (R); Copernicus notebook: S2 thresholding (V); OceanGuard: YOLO11n on S1 chips (R) & Hungarian 1\,km (R); greedy, $\pm$1\,h, 1\,km (V); none found in code (OceanGuard) & OceanGuard: recall 30.9--42.2\% on xView3 (R); others not reported. Seven hackathon pages not accessible \\
+Operational platforms & GFW: S1 SAR, VIIRS, infrastructure (V); Skylight: S1, S2, Landsat, night lights (R) & GFW: matched/unmatched labels (R); Skylight: nearest in time and space within 1,500\,m, re-checks over 10 days (R) & GFW methods peer-reviewed \citep{paolo2024}; platform performance not reported \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Detection}
+The present system does not attain the detection capability of the state of the art. The xView3 winning solution and the GFW pipeline perform dense object detection or detection followed by classification and length estimation over full scenes, whereas our learned models rank candidates proposed by a contrast rule and inherit its recall ceiling (the GBDT pre-filter retains 97\% of validation vessels). We estimate neither vessel length, vessel type nor fishing activity, and fixed structures are identified only through persistence or mapped infrastructure. Numerical comparison with the xView3 leaderboard is not meaningful: the leaderboard uses the hidden holdout partition, a different matching rule and an aggregate of five tasks, whereas we report recall against workload on 6,144-pixel windows of the public partition, and our credited precision is a lower bound. Within these limits, the evaluation protocol is comparatively strict: models trained on the deployment product, a single frozen evaluation on 131 acquisitions, and intervals that account for scene-level dependence. Among open prototypes for which code or results could be examined, the author-reported xView3 recall of OceanGuard (30.9--42.2\%) is far below our high-recall queue, but the protocols differ and the comparison is indicative only.
+
+\subsection{AIS correlation and identification of untracked vessels}
+Our correlation procedure is more explicit than the operational rules documented for Skylight, the Copernicus notebook and sat\_tracker in three respects: AIS is evaluated at the imaging time of each image row, moving targets are corrected for their azimuth displacement, and the absence of a match is converted into a status only when reception is demonstrated. It is simpler than the probabilistic framework of \citet{paolo2024}, which models the uncertainty of each vessel's position and the probability that it was detected given its length. The diagnostics introduced here (persistence, corroboration by an independent detector and the expected match rate by place and time) address the same concern as the screening stage of \citet{wang2026agent}, namely that most unmatched detections are not credible dark-vessel candidates, but through measurable criteria rather than a language-model reviewer.
+
+\subsection{Software}
+The system is complete as an end-to-end application (area and date selection, coverage planning, imagery and AIS overlays, per-detection evidence and export) and is reproducible from pinned inputs and frozen models, but it offers none of the marine protected area analysis, risk scoring, identity resolution or historical trend analysis of operational platforms. Its distinctive contributions are methodological transparency and the evaluation protocol rather than coverage or capability.

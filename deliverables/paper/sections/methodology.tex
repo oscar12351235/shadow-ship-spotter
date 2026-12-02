@@ -1,0 +1,115 @@
+\section{Methodology}\label{sec:method}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=3.2mm and 3.0mm,
+  box/.style={draw=ink!55, rounded corners=1pt, align=left, font=\scriptsize, inner sep=3pt, text width=26mm, minimum height=13mm, fill=white},
+  key/.style={box, draw=greenA, fill=greenA!7},
+  ais/.style={box, draw=blueA, fill=blueA!6},
+  arr/.style={-{Stealth[length=2mm]}, ink!70, line width=0.5pt}]
+\node[box] (s1) {\textbf{Sentinel-1 GRD window}\\ native geometry; VV, VH; $\sigma^0$ calibration (Eq.~\ref{eq:sigma})};
+\node[box, right=of s1] (peak) {\textbf{Peak search}\\ ring contrast, Eq.~\ref{eq:contrast}; water mask; local maxima $\to$ candidates $\mathcal{C}$};
+\node[key, right=of peak] (gbdt) {\textbf{GBDT}\\ 14 features $\vect{x}_i$; score $F(\vect{x}_i)$, Eq.~\ref{eq:gbdt}; pre-filter $\tau_{\mathrm{pre}}$};
+\node[key, right=of gbdt] (cnn) {\textbf{CNN}\\ patch $\vect{X}_i\in\R^{5\times32\times32}$; logit $z(\vect{X}_i)$, Eq.~\ref{eq:cnn}};
+\node[key, right=of cnn] (blend) {\textbf{Blend and queues}\\ $s_i$, Eq.~\ref{eq:blend}; budget and high-recall cut-offs};
+\node[box, below=of s1] (geo) {\textbf{Georeferencing}\\ GCP interpolation with terrain and geoid correction, Eq.~\ref{eq:geoid}};
+\node[ais, right=of geo] (interp) {\textbf{AIS at imaging time}\\ row time $t(r)$; interpolation, Eq.~\ref{eq:interp}};
+\node[ais, right=of interp] (doppler) {\textbf{Motion correction}\\ azimuth offset of moving targets, Eq.~\ref{eq:doppler}};
+\node[ais, right=of doppler] (assign) {\textbf{Assignment}\\ one-to-one, gate $\gamma=300$\,m, Eq.~\ref{eq:assign}; reception rule};
+\node[box, right=of assign] (evid) {\textbf{Evidence}\\ status, Eq.~\ref{eq:status}; persistence; independent detector; expected AIS share};
+\draw[arr] (s1) -- (peak); \draw[arr] (peak) -- (gbdt); \draw[arr] (gbdt) -- (cnn); \draw[arr] (cnn) -- (blend);
+\draw[arr] (blend.south) -- ++(0,-1.6mm) -| (geo.north);
+\draw[arr] (geo) -- (interp); \draw[arr] (interp) -- (doppler); \draw[arr] (doppler) -- (assign); \draw[arr] (assign) -- (evid);
+\end{tikzpicture}
+\caption{Processing chain. Green: learned ranking (trained and selected on reviewed labels, then frozen). Blue: AIS correlation. Grey: deterministic preprocessing and the evidence layer reported with every detection. Equation numbers refer to the text.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Problem formulation}
+An acquisition provides calibrated backscatter images $I_{\mathrm{VV}},I_{\mathrm{VH}}:\Omega\to\R_{\ge0}$ on the pixel lattice $\Omega$ of the native radar geometry, together with a set $\mathcal{S}\subset\Omega$ of searched water pixels of area $A$. A deterministic search produces candidates $\mathcal{C}=\{c_i=(r_i,u_i)\}_{i=1}^{n}$ (row $r$, column $u$), each described by a feature vector $\vect{x}_i\in\R^{14}$ and an image patch $\vect{X}_i\in\R^{5\times32\times32}$. Reference annotations $\mathcal{V}$ (reviewed vessels) and $\mathcal{N}$ (reviewed non-vessels) are available for development data. We seek a scoring function $s:\mathcal{C}\to\R$ such that, for any cut-off $\tau$, the queue $\mathcal{Q}(\tau)=\{c_i:s_i\ge\tau\}$ recovers as many reviewed vessels as possible for a given number of additional alerts. Recovery is defined by a one-to-one association of $\mathcal{V}$ with $\mathcal{Q}(\tau)$ within 200\,m (\cref{sec:design}). The problem is thus a ranking problem under a budget constraint rather than a classification problem with a fixed threshold.
+
+For each candidate retained in a queue, the georeferenced position $\vect{p}_i$ and imaging time $t_i$ are compared with AIS reports $\{(m,t_{mk},\vect{q}_{mk},v_{mk})\}$ from vessels $m$, where $\vect{q}$ is position and $v$ velocity. The correlation step assigns to each detection a status $\zeta_i\in\{\textsc{matched},\textsc{unmatched},\textsc{fixed},\textsc{insufficient}\}$ defined in \cref{sec:untracked}.
+
+\subsection{Preprocessing}
+Digital numbers are converted to radar backscatter using the calibration look-up table $A_\sigma$ annotated with each product,
+\begin{equation}
+\sigma^0(p)=\frac{\mathrm{DN}(p)^2}{A_\sigma(p)^2},\qquad p\in\Omega, \label{eq:sigma}
+\end{equation}
+and expressed in decibels where required; thermal noise is not subtracted. The searched water domain $\mathcal{S}$ is obtained by sampling ESA WorldCover 2020 classes \citep{worldcover2020} into radar geometry through the product's ground control points, retaining permanent water, a 100-m coastal margin, and unclassified pixels far from land, which WorldCover leaves without a class. Windows of $6{,}144\times6{,}144$ pixels are read from cloud-optimised GeoTIFFs, and every input file is pinned by its SHA-256 digest.
+
+\subsection{Candidate search and feature engineering}
+For each band $b\in\{\mathrm{VV},\mathrm{VH}\}$ and pixel $p$, let $\beta_b(p)$ be the mean power of water pixels in a square ring $\mathcal{R}(p)$ between Chebyshev radii 4 and 12 pixels (40--120\,m). The single-pixel and $3\times3$ contrasts with the surrounding sea are
+\begin{equation}
+\kappa_b(p)=\frac{\sigma^0_b(p)}{\beta_b(p)},\qquad \bar\kappa_b(p)=\frac{\tfrac{1}{9}\sum_{q\in\mathcal{N}_{3}(p)}\sigma^0_b(q)}{\beta_b(p)}, \label{eq:contrast}
+\end{equation}
+where $\mathcal{N}_3$ is the $3\times3$ neighbourhood. A pixel becomes a candidate if $s_0(p)=\max\{0.45\max_b\kappa_b(p),\max_b\bar\kappa_b(p)\}\ge2.25$, $s_0(p)$ is maximal in its $7\times7$ neighbourhood, and at least 35\% of the ring is valid water; non-maximum suppression within eight pixels removes duplicates. The proposal score $s_0$ is the benchmark ranking. The 14 features (Supplementary \cref{tab:s-features}) group into (i) single-pixel and $3\times3$ contrast in VV and VH, (ii) backscatter at the peak in VV and VH (dB), (iii) median backscatter in an $11\times11$ patch (local sea level), (iv) the shape of the bright region, through the second moment of excess power, its anisotropy and the fraction of pixels exceeding the patch median by more than 4\,dB, (v) water context at the peak and in the patch, and (vi) the number of candidates within 200\,m. The physical rationale is that vessels are compact, strong scatterers whose cross-polarised return stands out against a sea surface that is dark in VH but often bright in VV under wind, whereas coastal clutter and structures are extended, elongated, or embedded in non-water context.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_features.pdf}
+\caption{Distributions of four engineered features in the training set: reviewed vessels (2,281), reviewed non-vessels (885, predominantly fixed structures) and unreviewed background peaks (174,000). \textbf{a}, VH contrast with the surrounding sea, $\log_{10}\bar\kappa_{\mathrm{VH}}$. \textbf{b}, VV backscatter at the peak. \textbf{c}, VH backscatter at the peak. \textbf{d}, Fraction of pixels in the $11\times11$ patch exceeding the patch median by more than 4\,dB. Vessels separate clearly from background but overlap almost entirely with reviewed non-vessels.}
+\label{fig:features}
+\end{figure*}
+
+\subsection{Gradient-boosted decision trees}
+The feature-based model is a gradient-boosted ensemble of regression trees \citep{friedman2001,pedregosa2011} producing the additive log-odds score
+\begin{equation}
+F(\vect{x})=\sum_{m=1}^{M}\eta\,h_m(\vect{x}),\qquad M=400,\ \eta=0.05, \label{eq:gbdt}
+\end{equation}
+with trees $h_m$ of depth 5 and at least eight samples per leaf, fitted stage-wise to minimise the weighted binomial deviance $\mathcal{L}=-\sum_i w_i[y_i\log\pi_i+(1-y_i)\log(1-\pi_i)]$, $\pi_i=(1+e^{-F(\vect{x}_i)})^{-1}$, with $y_i=1$ for vessel peaks and $y_i=0$ for reviewed non-vessels and background. The weights $w_i=\mu_{k(i)}/n_{a(i),k(i)}$ give each acquisition $a$ equal mass and fix the share of each class $k$ within it ($\mu_{\mathrm{vessel}}=0.5$, $\mu_{\mathrm{non\text{-}vessel}}=0.1$, $\mu_{\mathrm{background}}=0.4$), so that acquisitions with many annotations do not dominate and background, which may contain unreviewed vessels, carries limited weight. Trees require no scaling of features with heterogeneous units and represent the interaction between contrast and sea level that a linear model would miss. The scores are used for ranking only and are not calibrated probabilities. Capacity was selected on validation among four settings (Supplementary \cref{tab:s-config}).
+
+\subsection{Convolutional network on radar patches}
+Hand-crafted features summarise each candidate by fourteen numbers. To exploit the spatial structure of the return, including its extent, side-lobes and immediate surroundings, a CNN $g_\theta$ receives a $32\times32$-pixel patch (320\,m) centred on each candidate with five channels: VV and VH in dB, each band relative to the patch median, and the water mask. The architecture applies two blocks of two $3\times3$ convolutions with batch normalisation and ReLU activations (16 and 32 channels), each followed by $2\times2$ max pooling, and a third block with 64 channels; global mean and global maximum pooling are concatenated and passed through a fully connected layer of 64 units, dropout ($p=0.2$) and a linear output, for about $8.1\times10^4$ parameters:
+\begin{equation}
+z(\vect{X})=\vect{w}_2^{\top}\,\phi\!\left(\vect{W}_1\big[\mathrm{GAP}(f_\theta(\vect{X}));\mathrm{GMP}(f_\theta(\vect{X}))\big]+\vect{b}_1\right)+b_2. \label{eq:cnn}
+\end{equation}
+The network is trained with the weighted binary cross-entropy of the logits, using the same class masses as the GBDT, AdamW \citep{loshchilov2019} (weight decay $10^{-4}$) with a one-cycle learning-rate schedule (maximum $2\times10^{-3}$), batches of 256, random horizontal and vertical flips, and 12 epochs. Training examples are the 2,281 vessel and 885 non-vessel peaks and up to 3,000 background peaks per acquisition (87,000 in total) drawn from candidates that pass the GBDT pre-filter, so that the network concentrates on the hard negatives it will encounter. Translation invariance and the restriction of evidence to a 320-m neighbourhood are the principal inductive assumptions.
+
+\subsection{Blend and operating queues}
+The CNN rescores only candidates passing the GBDT pre-filter $\tau_{\mathrm{pre}}$, chosen to retain 97\% of validation vessels; others are ranked after all retained candidates. The final score is
+\begin{equation}
+s_i=\begin{cases}\alpha F(\vect{x}_i)+(1-\alpha)\,z(\vect{X}_i) & F(\vect{x}_i)\ge\tau_{\mathrm{pre}},\\ -\infty & \text{otherwise,}\end{cases}\qquad \alpha=0.25, \label{eq:blend}
+\end{equation}
+where the epoch and $\alpha\in\{0,0.25,0.5,0.75\}$ were selected on validation by the criterion of fewest additional alerts at 90\% recall. Two cut-offs, frozen on validation, define the operating queues: a high-recall queue $\mathcal{Q}(\tau_{90})$ targeting 90\% recall and a budget queue $\mathcal{Q}(\tau_{5})$ targeting five additional alerts per 100\,km$^2$.
+
+\subsection{Georeferencing}
+Pixel coordinates are mapped to longitude and latitude by interpolating the product's ground control points. Control points of sea pixels are annotated at ellipsoid height zero, whereas the sea surface lies at the geoid height $N$, and coastal control points carry terrain height $z$. Each control point is therefore displaced along ground range by
+\begin{equation}
+\Delta_{\mathrm{gr}}=(z-N)\cot\theta, \label{eq:geoid}
+\end{equation}
+with $\theta$ the incidence angle and $N$ from EGM96, before interpolation. On 4,268 reviewed vessels this reduced the median position error from 24.7\,m to 5.5\,m and the 90th percentile from 65.4\,m to 14.2\,m.
+
+\subsection{AIS acquisition and correlation}\label{sec:ais}
+Because Sentinel-1 acquires an image line by line, the imaging time of row $r$ is $t(r)=t_0+r\,\Delta t_{\mathrm{az}}$, and AIS must be evaluated at $t(r_i)$ rather than at a nominal scene time. For vessel $m$ with reports at $t_a\le t\le t_b$, the position at time $t$ is linearly interpolated when the reports are at most 10 minutes apart,
+\begin{equation}
+\hat{\vect{q}}_m(t)=\vect{q}_{ma}+\frac{t-t_a}{t_b-t_a}\big(\vect{q}_{mb}-\vect{q}_{ma}\big), \label{eq:interp}
+\end{equation}
+and otherwise dead-reckoned from a report within three minutes using speed and course. A target moving with radial velocity $v_r$ appears displaced in azimuth by
+\begin{equation}
+\Delta_{\mathrm{az}}=-\frac{R}{V}\,v_r, \label{eq:doppler}
+\end{equation}
+where $R$ is the slant range and $V\approx7{,}590$\,m\,s$^{-1}$ the platform velocity \citep{raney1971}. The sign convention was verified empirically: for nine moving vessels in the North Sea case, the correction reduced the median along-track residual from 286\,m to 24\,m, with an observed-to-predicted displacement ratio of 0.97. Detections $i$ and corrected AIS positions $j$ are then associated by a one-to-one assignment that first maximises the number of pairs within the gate $\gamma$ and then minimises their total distance,
+\begin{equation}
+\begin{aligned}
+\max_{\vect{\xi}}\ & \textstyle\sum_{ij}\xi_{ij}\big(L-d_{ij}\big)\\
+\text{s.t.}\ & \textstyle\sum_j\xi_{ij}\le1,\ \sum_i\xi_{ij}\le1,\ \xi_{ij}=0\ \text{if}\ d_{ij}>\gamma,
+\end{aligned} \label{eq:assign}
+\end{equation}
+with $\xi_{ij}\in\{0,1\}$, $L>\gamma$, and $\gamma=300$\,m, solved by the Hungarian method \citep{kuhn1955}. Where only GFW's hourly presence grid is available, the comparison is made at cell level: a detection is matched if a cell with AIS presence in the overpass hour lies within the cell's half-diagonal plus 350\,m (about 990\,m at 55$^\circ$N and 1,120\,m at 18$^\circ$N). Where GFW's independent detector observed the same vessel on the same acquisition, GFW's vessel-level AIS outcome is adopted.
+
+\subsection{Identification of untracked vessel candidates}\label{sec:untracked}
+We distinguish five nested notions that are frequently conflated: a satellite detection; a detection matched to AIS; an unmatched detection; a vessel not publicly tracked; and a vessel engaged in illegal fishing. The method assigns only the first three, through the status
+\begin{equation}
+\zeta_i=\begin{cases}
+\textsc{matched} & \text{if } \exists j:\ \xi_{ij}=1,\\
+\textsc{fixed} & \text{else if } \pi_i=1,\\
+\textsc{unmatched} & \text{else if } \varrho_i=1,\\
+\textsc{insufficient} & \text{otherwise,}
+\end{cases} \label{eq:status}
+\end{equation}
+where $\pi_i=1$ if the detection is persistent (Eq.~\ref{eq:persist}) or lies within 150\,m of mapped infrastructure, and $\varrho_i=1$ if AIS reception is demonstrated near it. Reception is demonstrated when a vessel with a median AIS reporting interval of at most 60\,s lies within 10\,km of the detection (or, at cell level, when presence exists within 20\,km in the overpass hour). Without such evidence, the absence of a match carries no information and the detection is labelled insufficient. A detection is persistent if another acquisition of the same area within 30 days contains a detection within $\rho=30$\,m,
+\begin{equation}
+\min_{c'\in\mathcal{C}'}\lVert\vect{p}_i-\vect{p}_{c'}\rVert\le\rho, \label{eq:persist}
+\end{equation}
+which identifies structures, moorings and rocks that a single image cannot distinguish from vessels. An unmatched, non-persistent detection is at most a candidate for a vessel not publicly tracked; neither nationality nor illegality is inferred.

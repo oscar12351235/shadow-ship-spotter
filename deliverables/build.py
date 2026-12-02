@@ -1,13 +1,16 @@
-"""Build the submission documents: report (PDF and Word) and the two slide decks (PDF).
+"""Build the submission documents: the report and the two slide decks, all LaTeX, as PDF.
 
     python deliverables/build.py            # everything
     python deliverables/build.py report     # report only
     python deliverables/build.py slides     # slides only
+    python deliverables/build.py guide      # the team's internal guide (not submitted)
 
-Needs pandoc and Google Chrome (headless printing). Sources:
-- deliverables/report/report.md + style.css  ->  deliverables/out/report.pdf, report.docx
-- deliverables/slides/sales.html, quant.html ->  deliverables/out/sales_deck.pdf, quant_deck.pdf
-Edit the sources and rerun; figures come from docs/figures.
+Needs tectonic (brew install tectonic). Sources:
+- deliverables/paper/main.tex (+ sections/, supplementary/, references.bib, figures/)
+  ->  deliverables/out/report.pdf; figures: deliverables/paper/scripts/make_figures.py
+- deliverables/slides/sales.tex, quant.tex (Beamer, shared theme beamerthemesss.sty)
+  ->  deliverables/out/sales_deck.pdf, quant_deck.pdf; figures: slides/scripts/make_slide_figures.py
+Edit the sources and rerun.
 """
 
 from __future__ import annotations
@@ -19,72 +22,42 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
-CHROME = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    shutil.which("google-chrome") or "",
-    shutil.which("chromium") or "",
-]
 
 
-def chrome() -> str:
-    for c in CHROME:
-        if c and Path(c).exists():
-            return c
-    raise SystemExit("Google Chrome or Chromium is needed to print PDFs")
-
-
-def print_pdf(html: Path, pdf: Path) -> None:
+def compile_tex(folder: Path, name: str, target: Path) -> None:
+    tectonic = shutil.which("tectonic")
+    if not tectonic:
+        raise SystemExit("tectonic is needed to compile the LaTeX sources (brew install tectonic)")
     subprocess.run(
-        [
-            chrome(),
-            "--headless=new",
-            "--disable-gpu",
-            "--no-pdf-header-footer",
-            "--virtual-time-budget=5000",
-            f"--print-to-pdf={pdf}",
-            html.as_uri(),
-        ],
-        check=True,
-        capture_output=True,
+        [tectonic, "-X", "compile", f"{name}.tex", "--outdir", "."], cwd=folder, check=True
     )
-    print(f"wrote {pdf.relative_to(HERE.parent)}")
+    shutil.copy(folder / f"{name}.pdf", target)
+    source = (folder / f"{name}.tex").relative_to(HERE.parent)
+    print(f"wrote {target.relative_to(HERE.parent)} (from {source})")
 
 
 def report() -> None:
-    src = HERE / "report"
-    html = OUT / "report.html"
-    subprocess.run(
-        [
-            "pandoc",
-            "report.md",
-            "--standalone",
-            "--css=style.css",
-            "--embed-resources",
-            "--resource-path=.",
-            "-o",
-            str(html),
-        ],
-        cwd=src,
-        check=True,
-    )
-    print_pdf(html, OUT / "report.pdf")
-    subprocess.run(
-        ["pandoc", "report.md", "--resource-path=.", "-o", str(OUT / "report.docx")],
-        cwd=src,
-        check=True,
-    )
-    print("wrote deliverables/out/report.docx (editable copy; the PDF is the deliverable)")
+    """The research-paper report: LaTeX in deliverables/paper."""
+    compile_tex(HERE / "paper", "main", OUT / "report.pdf")
 
 
 def slides() -> None:
+    """The client (sales) and quantitative decks: Beamer in deliverables/slides."""
     for name in ("sales", "quant"):
-        print_pdf(HERE / "slides" / f"{name}.html", OUT / f"{name}_deck.pdf")
+        compile_tex(HERE / "slides", name, OUT / f"{name}_deck.pdf")
+
+
+def guide() -> None:
+    """The team's internal guide (deliverables/guide), kept out of the submission zip."""
+    compile_tex(HERE / "guide", "team_guide", OUT / "team_guide.pdf")
 
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    what = sys.argv[1:] or ["report", "slides"]
+    what = sys.argv[1:] or ["report", "slides", "guide"]
     if "report" in what:
         report()
     if "slides" in what:
         slides()
+    if "guide" in what:
+        guide()

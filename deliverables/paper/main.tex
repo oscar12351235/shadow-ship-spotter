@@ -1,0 +1,101 @@
+\documentclass[10pt,twocolumn,a4paper]{article}
+
+\usepackage[a4paper,margin=16mm,columnsep=6mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage[final]{microtype}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[font=footnotesize,labelfont=bf,labelsep=period,justification=justified,singlelinecheck=false]{caption}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=black]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+
+\definecolor{ink}{HTML}{0B0B0B}
+\definecolor{blueA}{HTML}{2A78D6}
+\definecolor{orangeA}{HTML}{EB6834}
+\definecolor{greenA}{HTML}{1BAF7A}
+\definecolor{greyA}{HTML}{8D8C86}
+
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}[runin]{\normalfont\normalsize\itshape}{}{0em}{}[.]
+\titlespacing*{\section}{0pt}{9pt}{4pt}
+\titlespacing*{\subsection}{0pt}{7pt}{3pt}
+\titlespacing*{\subsubsection}{0pt}{5pt}{0.6em}
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1em}
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\setlength{\textfloatsep}{8pt plus 2pt}
+\setlength{\floatsep}{6pt plus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt}
+\captionsetup[figure]{skip=3pt}
+\captionsetup[table]{skip=3pt}
+\renewcommand{\arraystretch}{1.08}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize Shadow Ship Spotter}
+\fancyhead[R]{\footnotesize Course project report, not peer-reviewed}
+\fancyfoot[C]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\vect}[1]{\boldsymbol{#1}}
+\newcommand{\Recall}{\mathrm{R}}
+\newcommand{\Work}{\mathrm{W}}
+
+\begin{document}
+
+\twocolumn[{
+\begin{@twocolumnfalse}
+\begin{flushleft}
+{\small\scshape Introduction to Machine Learning --- group project report (EDHEC Business School, MSc in Financial Engineering, 2026--2027)}\\[6pt]
+{\LARGE\bfseries Learned ranking of Sentinel-1 vessel candidates and motion-corrected AIS correlation for the identification of untracked vessels}\\[8pt]
+{\normalsize Oscar Bonnet, Cl\'ement Mattatia, Paul Ebinger, David Kerz, Yoel Neddam}\\[2pt]
+{\footnotesize Submitted 2 December 2026. Code, pinned inputs and frozen models: see Data and Code Availability.}\\[8pt]
+\end{flushleft}
+\begin{abstract}
+\noindent Vessels that do not broadcast the Automatic Identification System (AIS) remain visible to synthetic aperture radar (SAR), but the number of bright radar returns in a single Sentinel-1 acquisition exceeds by orders of magnitude what an analyst can inspect. We formulate the operational problem as a ranking task over candidate radar peaks, subject to a constraint on the number of additional alerts per unit area, and we compare a constant-false-alarm-rate style contrast rule with a gradient-boosted decision tree (GBDT) trained on 14 engineered backscatter and geometric features, a convolutional neural network (CNN) applied to five-channel radar patches, and their blend. Models were trained on 29 and selected on 8 reviewed xView3-SAR acquisitions re-gridded to the native Sentinel-1 GRD product, frozen, and evaluated once on 131 previously unused acquisitions containing 11,751 reviewed vessels. At a workload of five additional alerts per 100\,km$^2$ the blend recovers 61.1\% of reviewed vessels (95\% scene-bootstrap interval 57.0--65.6\%), compared with 49.1\% for the GBDT and 25.4\% for the contrast rule; to reach 85\% recall the contrast rule requires 6.7 times as many additional alerts (5.0--8.7). Permutation and occlusion analyses indicate that both learned models rely principally on cross-polarised (VH) contrast with the surrounding sea, and that the CNN's evidence is concentrated within 80\,m of the peak. Detections are georeferenced with terrain- and geoid-corrected control points (median error 5.5\,m) and correlated with AIS interpolated to each image row and displaced by the predicted azimuth offset of moving targets, under a one-to-one assignment with an explicit reception criterion. A case study in the Taiwan Strait shows that the proportion of AIS-matched radar detections varies between 0\% and 56\% with the time of the overpass over the same water, so that AIS mismatch rates characterise the observing system as much as the detector. The 90\% recall target is not reached (85.8\%, 83.1--88.3\%), and transfer to aquaculture-dense Asian coasts remains a principal limitation.
+\end{abstract}
+\vspace{6pt}
+\end{@twocolumnfalse}
+}]
+
+\input{sections/introduction}
+\input{sections/related_work}
+\input{sections/data}
+\input{sections/methodology}
+\input{sections/experimental_design}
+\input{sections/results}
+\input{sections/comparative_analysis}
+\input{sections/discussion}
+\input{sections/conclusion}
+
+\section*{Data and Code Availability}
+\noindent\small The source code, tests, pinned input manifests (file digests), frozen model files and result summaries are provided with this report; the repository README specifies the order of execution. Sentinel-1 GRD products are retrieved from Microsoft Planetary Computer; WorldCover tiles from ESA; AIS from the Danish Maritime Authority archive and Global Fishing Watch (API token required for the latter). The xView3-SAR and SARFish native-grid labels require a free xView3 account and are not redistributed. All figures in this report are regenerated by \texttt{deliverables/paper/scripts/make\_figures.py} from cached project artefacts; no model was retrained for this report.
+
+{\scriptsize
+\setlength{\bibsep}{1pt}
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+}
+
+\clearpage
+\onecolumn
+\input{supplementary/supplement}
+
+\end{document}

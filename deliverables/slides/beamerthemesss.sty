@@ -1,0 +1,131 @@
+% Shadow Ship Spotter: shared Beamer theme for the quantitative and the client decks.
+% Typography: Source Serif (titles), Source Sans (text), newtx (mathematics).
+% Palette (semantic, shared with scripts/make_slide_figures.py):
+%   navy  final model, titles        ocean   AIS-matched detections, AIS positions
+%   teal  structure, CNN alone       accent  unmatched detections (the only warm accent)
+%   steel GBDT                       ochre   fixed structures      stone  benchmark, insufficient AIS
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{beamerthemesss}[2026/12/02 Shadow Ship Spotter]
+
+\usefonttheme{professionalfonts}
+\RequirePackage[default,semibold]{sourcesanspro}
+\RequirePackage{sourceserifpro}
+\RequirePackage{newtxmath}
+\RequirePackage{graphicx,booktabs,array,tabularx,colortbl,xspace}
+\RequirePackage{tikz}
+\usetikzlibrary{calc,positioning,arrows.meta,fit,backgrounds,shapes.geometric}
+\RequirePackage[skins]{tcolorbox}
+
+% ------------------------------------------------------------------ colour
+\definecolor{navy}{HTML}{0E2A47}
+\definecolor{teal}{HTML}{167F86}
+\definecolor{ocean}{HTML}{2F80D8}
+\definecolor{accent}{HTML}{E4572E}
+\definecolor{ochre}{HTML}{D9A441}
+\definecolor{steel}{HTML}{86A9D2}
+\definecolor{stone}{HTML}{9A968E}
+\definecolor{ink}{HTML}{1D2733}
+\definecolor{muted}{HTML}{5E6873}
+\definecolor{hair}{HTML}{CDD3DA}
+\definecolor{paper}{HTML}{FFFFFF}
+\definecolor{wash}{HTML}{EEF3F7}
+\definecolor{radar}{HTML}{111111}
+
+\setbeamercolor{background canvas}{bg=paper}
+\setbeamercolor{normal text}{fg=ink,bg=paper}
+\setbeamercolor{structure}{fg=teal}
+\setbeamercolor{frametitle}{fg=navy}
+\setbeamercolor{framesubtitle}{fg=teal}
+\setbeamercolor{alerted text}{fg=accent}
+\setbeamercolor{item}{fg=teal}
+\setbeamercolor{footline}{fg=muted}
+
+% ------------------------------------------------------------------ fonts and sizes
+\newcommand{\serif}{\rmfamily}
+\setbeamerfont{frametitle}{family=\serif,series=\mdseries,size=\fontsize{15}{17.5}}
+\setbeamerfont{framesubtitle}{family=\sffamily,size=\fontsize{6}{7.2},series=\bfseries}
+\setbeamerfont{normal text}{size=\fontsize{8.4}{10.7}}
+\setbeamerfont{footline}{size=\fontsize{5.8}{7}}
+\setbeamerfont{caption}{size=\fontsize{6.4}{7.9}}
+\AtBeginDocument{\fontsize{8.4}{10.7}\selectfont}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=0.95cm,text margin right=0.95cm}
+
+% ------------------------------------------------------------------ frame title: section kicker + serif title
+\newcommand{\kicker}{}
+\setbeamertemplate{frametitle}{%
+  \vskip0.36cm
+  {\usebeamerfont{framesubtitle}\usebeamercolor[fg]{framesubtitle}%
+   \addfontfeatures{LetterSpace=8}\MakeUppercase{\insertsectionhead}\par}%
+  \vskip1.4pt
+  {\usebeamerfont{frametitle}\usebeamercolor[fg]{frametitle}\insertframetitle\par}%
+  \vskip4pt}
+
+% ------------------------------------------------------------------ footline: hairline, deck name, number
+\newcommand{\deckname}{Shadow Ship Spotter}
+\setbeamertemplate{footline}{%
+  \usebeamerfont{footline}\usebeamercolor[fg]{footline}%
+  \hspace*{0.95cm}\begin{minipage}[b]{\dimexpr\paperwidth-1.9cm}
+  {\color{hair}\rule{\linewidth}{0.4pt}}\\[-1pt]
+  \deckname\hfill\insertframenumber
+  \end{minipage}\vskip0.32cm}
+
+% ------------------------------------------------------------------ lists
+\setbeamertemplate{itemize item}{\raisebox{0.18ex}{\color{teal}\rule{0.62ex}{0.62ex}}}
+\setbeamertemplate{itemize subitem}{\color{muted}\textendash}
+\setbeamertemplate{enumerate item}{\color{teal}\insertenumlabel.}
+\setlength{\leftmargini}{1.0em}
+\addtobeamertemplate{itemize/enumerate body begin}{}{\setlength{\itemsep}{2.5pt}}
+
+% ------------------------------------------------------------------ captions, sources, panels
+\newcommand{\capt}[1]{\par\vspace{2pt}{\usebeamerfont{caption}\color{muted}#1\par}}
+\newcommand{\plabel}[1]{{\fontsize{8}{9}\selectfont\bfseries\color{ink}#1}}
+\newcommand{\source}[1]{%
+  \begin{tikzpicture}[remember picture,overlay]
+  \node[anchor=south west,inner sep=0,text width=13.5cm,font=\fontsize{5.6}{6.8}\selectfont,text=muted]
+    at ($(current page.south west)+(0.95cm,0.62cm)$) {#1};
+  \end{tikzpicture}}
+\newcommand{\lbl}[1]{{\fontsize{6.6}{8}\selectfont\bfseries\color{teal}\addfontfeatures{LetterSpace=6}\MakeUppercase{#1}}}
+
+% equation panel: pale wash, teal rule on the left, small uppercase label
+\newtcolorbox{eqpanel}[1][]{enhanced,frame hidden,boxrule=0pt,arc=0pt,colback=wash,
+  borderline west={1.2pt}{0pt}{teal},left=6pt,right=6pt,top=3pt,bottom=3pt,
+  before upper={\ifx\relax#1\relax\else\lbl{#1}\par\vspace{1pt}\fi},fontupper=\fontsize{8}{10.2}\selectfont}
+
+% large figure with its own number
+\newcommand{\bignum}[3][navy]{{\serif\fontsize{20}{22}\selectfont\color{#1}#2}\par\vspace{1pt}%
+  {\fontsize{7.4}{9.1}\selectfont\color{ink}#3\par}}
+
+% inline legend marks
+\newcommand{\ring}[1]{\tikz[baseline=-0.55ex]\draw[#1,line width=1.1pt] (0,0) circle (0.75mm);}
+\newcommand{\swatch}[1]{\tikz[baseline=-0.55ex]\draw[#1,line width=1.8pt] (0,0) -- (3.2mm,0);}
+\newcommand{\dotm}[1]{\tikz[baseline=-0.55ex]\fill[#1] (0,0) circle (0.8mm);}
+\newcommand{\aiscross}{\tikz[baseline=-0.55ex]{\fill[radar] (-0.9mm,-0.9mm) rectangle (0.9mm,0.9mm);\draw[white,line width=0.7pt] (-0.7mm,0) -- (0.7mm,0) (0,-0.7mm) -- (0,0.7mm);}}
+
+% ------------------------------------------------------------------ tables
+\setlength{\aboverulesep}{0.25ex}
+\setlength{\belowrulesep}{0.4ex}
+\newcommand{\thead}[1]{{\color{muted}\fontsize{7}{8}\selectfont #1}}
+
+% ------------------------------------------------------------------ full-bleed helpers
+% image filling the right part of the slide, from x = #1 (fraction of the width) to the edge
+\newcommand{\bleedright}[3][0.5]{%
+  \begin{tikzpicture}[remember picture,overlay]
+  \begin{scope}
+  \clip ($(current page.north west)!#1!(current page.north east)$) rectangle (current page.south east);
+  \node[anchor=center,inner sep=0] at ($($(current page.north west)!#1!(current page.north east)$)!0.5!(current page.south east)$)
+     {\includegraphics[width=#2]{#3}};
+  \end{scope}
+  \end{tikzpicture}}
+
+% section divider for supplementary material
+\newcommand{\dividerframe}[2]{%
+  {\setbeamercolor{background canvas}{bg=navy}\setbeamertemplate{footline}{}
+  \begin{frame}[plain]
+  \vfill
+  {\color{white!55!navy}\fontsize{7}{8}\selectfont\bfseries\addfontfeatures{LetterSpace=8}\MakeUppercase{#1}\par}
+  \vspace{4pt}
+  {\serif\fontsize{22}{26}\selectfont\color{white}#2\par}
+  \vfill
+  \end{frame}}}

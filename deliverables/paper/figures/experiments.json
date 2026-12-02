@@ -1,0 +1,360 @@
+{
+  "study_area": {
+    "training": 29,
+    "validation": 8,
+    "test": 8,
+    "public": 131,
+    "scs_cells": 1195,
+    "scs_cells_total": 1700,
+    "scs_cells_8plus": 687
+  },
+  "training_rows": {
+    "unreviewed_background": 174000,
+    "matched_vessel": 2281,
+    "reviewed_non_vessel": 885
+  },
+  "ais_gate_sensitivity_north_sea": {
+    "ais_vessels_in_search": 76,
+    "affine_fit_rms_m": 44.82,
+    "high_recall": {
+      "gates": [
+        25,
+        50,
+        100,
+        150,
+        200,
+        300,
+        400,
+        500,
+        750,
+        1000
+      ],
+      "corrected": [
+        22,
+        37,
+        47,
+        55,
+        60,
+        64,
+        68,
+        73,
+        76,
+        76
+      ],
+      "uncorrected": [
+        21,
+        36,
+        46,
+        54,
+        58,
+        62,
+        67,
+        73,
+        76,
+        76
+      ],
+      "null_mean": [
+        0.26,
+        1.03,
+        2.89,
+        4.42,
+        5.95,
+        8.62,
+        11.17,
+        13.79,
+        20.34,
+        27.08
+      ],
+      "null_p95": [
+        2.0,
+        5.0,
+        10.049999999999997,
+        13.34999999999998,
+        23.14999999999999,
+        31.099999999999994,
+        36.14999999999999,
+        39.05,
+        51.0,
+        59.05
+      ]
+    },
+    "budget": {
+      "gates": [
+        25,
+        50,
+        100,
+        150,
+        200,
+        300,
+        400,
+        500,
+        750,
+        1000
+      ],
+      "corrected": [
+        15,
+        21,
+        27,
+        32,
+        35,
+        38,
+        42,
+        47,
+        50,
+        52
+      ],
+      "uncorrected": [
+        13,
+        21,
+        27,
+        30,
+        33,
+        36,
+        40,
+        47,
+        51,
+        52
+      ],
+      "null_mean": [
+        0.06,
+        0.09,
+        0.29,
+        0.68,
+        0.97,
+        1.69,
+        2.28,
+        2.91,
+        4.52,
+        6.4
+      ],
+      "null_p95": [
+        1.0,
+        1.0,
+        1.0499999999999972,
+        3.049999999999997,
+        5.049999999999997,
+        8.0,
+        9.049999999999997,
+        13.049999999999997,
+        16.19999999999999,
+        22.049999999999997
+      ]
+    }
+  },
+  "persistence_pingtan": {
+    "radius": [
+      10,
+      20,
+      30,
+      45,
+      60,
+      80,
+      100,
+      150
+    ],
+    "persistent_budget": [
+      28.4,
+      46.5,
+      54.9,
+      61.1,
+      66.4,
+      70.7,
+      74.1,
+      79.0
+    ],
+    "persistent_gfw": [
+      1.6,
+      7.8,
+      7.8,
+      12.5,
+      14.1,
+      17.2,
+      17.2,
+      21.9
+    ],
+    "chance": [
+      0.0,
+      0.4,
+      1.2,
+      3.2,
+      5.2,
+      6.6,
+      10.7,
+      18.7
+    ],
+    "n_budget_checked": 563,
+    "n_on_gfw_vessel": 64
+  },
+  "confusion_public_test": {
+    "contrast": {
+      "recall": {
+        "tp": 9953,
+        "fn": 1798,
+        "fp_reviewed_non_vessel": 3944,
+        "fp_unreviewed": 570847,
+        "alerts": 584744,
+        "precision_lower_bound": 0.017,
+        "recall": 0.847,
+        "f1_lower_bound": 0.0334
+      },
+      "budget": {
+        "tp": 2930,
+        "fn": 8821,
+        "fp_reviewed_non_vessel": 1005,
+        "fp_unreviewed": 16269,
+        "alerts": 20204,
+        "precision_lower_bound": 0.145,
+        "recall": 0.2493,
+        "f1_lower_bound": 0.1834
+      }
+    },
+    "v3": {
+      "recall": {
+        "tp": 10326,
+        "fn": 1425,
+        "fp_reviewed_non_vessel": 3687,
+        "fp_unreviewed": 207329,
+        "alerts": 221342,
+        "precision_lower_bound": 0.0467,
+        "recall": 0.8787,
+        "f1_lower_bound": 0.0886
+      },
+      "budget": {
+        "tp": 5951,
+        "fn": 5800,
+        "fp_reviewed_non_vessel": 1113,
+        "fp_unreviewed": 18326,
+        "alerts": 25390,
+        "precision_lower_bound": 0.2344,
+        "recall": 0.5064,
+        "f1_lower_bound": 0.3205
+      }
+    },
+    "cnn_alone": {
+      "recall": {
+        "tp": 10045,
+        "fn": 1706,
+        "fp_reviewed_non_vessel": 3363,
+        "fp_unreviewed": 93901,
+        "alerts": 107309,
+        "precision_lower_bound": 0.0936,
+        "recall": 0.8548,
+        "f1_lower_bound": 0.1687
+      },
+      "budget": {
+        "tp": 6208,
+        "fn": 5543,
+        "fp_reviewed_non_vessel": 879,
+        "fp_unreviewed": 14048,
+        "alerts": 21135,
+        "precision_lower_bound": 0.2937,
+        "recall": 0.5283,
+        "f1_lower_bound": 0.3775
+      }
+    },
+    "chip": {
+      "recall": {
+        "tp": 10085,
+        "fn": 1666,
+        "fp_reviewed_non_vessel": 3344,
+        "fp_unreviewed": 93005,
+        "alerts": 106434,
+        "precision_lower_bound": 0.0948,
+        "recall": 0.8582,
+        "f1_lower_bound": 0.1707
+      },
+      "budget": {
+        "tp": 6955,
+        "fn": 4796,
+        "fp_reviewed_non_vessel": 1094,
+        "fp_unreviewed": 15576,
+        "alerts": 23625,
+        "precision_lower_bound": 0.2944,
+        "recall": 0.5919,
+        "f1_lower_bound": 0.3932
+      }
+    }
+  },
+  "public_test_totals": {
+    "vessels": 11751,
+    "area_km2": 364914,
+    "candidates": 4338142
+  },
+  "regional_bootstrap": {
+    "Mediterranean and Adriatic": {
+      "chip": {
+        "estimate": 0.6508,
+        "ci95": [
+          0.6063,
+          0.6964
+        ]
+      },
+      "v3": {
+        "estimate": 0.5392,
+        "ci95": [
+          0.4939,
+          0.5944
+        ]
+      },
+      "contrast": {
+        "estimate": 0.1816,
+        "ci95": [
+          0.1599,
+          0.2071
+        ]
+      },
+      "acquisitions": 35,
+      "vessels": 3509
+    },
+    "North Sea, Norway and Iceland": {
+      "chip": {
+        "estimate": 0.5188,
+        "ci95": [
+          0.4632,
+          0.5813
+        ]
+      },
+      "v3": {
+        "estimate": 0.3834,
+        "ci95": [
+          0.3362,
+          0.4399
+        ]
+      },
+      "contrast": {
+        "estimate": 0.2701,
+        "ci95": [
+          0.2306,
+          0.3128
+        ]
+      },
+      "acquisitions": 64,
+      "vessels": 5018
+    },
+    "West Africa": {
+      "chip": {
+        "estimate": 0.7913,
+        "ci95": [
+          0.6896,
+          0.8864
+        ]
+      },
+      "v3": {
+        "estimate": 0.7384,
+        "ci95": [
+          0.6101,
+          0.8413
+        ]
+      },
+      "contrast": {
+        "estimate": 0.343,
+        "ci95": [
+          0.2884,
+          0.4081
+        ]
+      },
+      "acquisitions": 32,
+      "vessels": 3224
+    }
+  }
+}

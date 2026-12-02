@@ -19,8 +19,8 @@ next steps): [`context.md`](context.md).
 ## Order of execution (MSc ML group project submission)
 
 The report and both slide decks are in `deliverables/out/` (`report.pdf`, `sales_deck.pdf`,
-`quant_deck.pdf`); `python deliverables/build.py` rebuilds them from `deliverables/report/` and
-`deliverables/slides/`. The submission zip also ships the frozen models and the test results
+`quant_deck.pdf`); `python deliverables/build.py` rebuilds them from `deliverables/paper/` and
+`deliverables/slides/` (LaTeX, compiled with tectonic). The submission zip also ships the frozen models and the test results
 under `data/processed/ml-pilot/v3/`, so steps 0 to 2 need no account.
 
 **0. Install** (Python 3.12 through [uv](https://docs.astral.sh/uv/); Node 18+ for the map).
