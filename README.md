@@ -16,6 +16,66 @@ transponder. AIS coverage may simply be poor, or the boat too small to carry AIS
 **Full project context** (status, every data source explained, every file explained, decisions,
 next steps): [`context.md`](context.md).
 
+## Order of execution (MSc ML group project submission)
+
+The report and both slide decks are in `deliverables/out/` (`report.pdf`, `sales_deck.pdf`,
+`quant_deck.pdf`); `python deliverables/build.py` rebuilds them from `deliverables/report/` and
+`deliverables/slides/`. The submission zip also ships the frozen models and the test results
+under `data/processed/ml-pilot/v3/`, so steps 0 to 2 need no account.
+
+**0. Install** (Python 3.12 through [uv](https://docs.astral.sh/uv/); Node 18+ for the map).
+
+```sh
+./install.sh                     # Windows: .\install.bat
+uv sync --locked --extra ml --extra api --all-groups
+```
+
+**1. Check the code, with no data (about 2 minutes).**
+
+```sh
+uv run --locked --extra ml --extra api pytest   # 148 tests
+cd frontend && npm ci && npm test && npm run build && cd ..
+```
+
+**2. Run the frozen product on real imagery (internet, no account).**
+
+The first `detect` downloads about 70 MB of radar plus land-cover tiles. A Global Fishing Watch
+token in `.env` (`GFW_API_ACCESS_TOKEN`, see `.env.example`) adds AIS presence and GFW layers; it
+is optional.
+
+```sh
+uv run --locked --extra ml python run.py --online detect \
+    --scene S1A_IW_GRDH_1SDV_20200928T171800_20200928T171831_034562_0405EA_F164 \
+    --bbox 7.95 55.30 8.45 55.60
+uv run --locked --extra ml --extra api python run.py --online serve --port 8000
+# open http://127.0.0.1:8000/ and try the Examples
+```
+
+**3. Rebuild every model and result from raw data.** Delete the shipped
+`data/processed/ml-pilot/v3/` first: each stage refuses to overwrite an existing output (or pass
+`--output`). Every input is checked against the digests in `data/splits/`.
+
+| Step | Command | Needs | Time (laptop) |
+|---|---|---|---|
+| a. Labels | Log in at https://iuu.xview.us/ (free account) and save `validation.csv`, `public.csv`, `ESA_xView3_sceneName_mapping.csv` and the SARFish native-grid labels `GRD_validation.csv` into `data/raw/xview3/` | account | minutes |
+| b. Inputs and checks | `uv run --locked --extra ml python run.py --online pilot grd-alignment` | a; downloads 45 radar windows (3.3 GB) | download-bound |
+| c. Benchmark and v3 trees | `uv run --locked --extra ml python run.py pilot candidate-grd` | b | about 11 min |
+| d. CNN, blend and queue cut-offs (validation only) | `uv run --locked --extra ml python run.py pilot chip-ranker` | c | about 18 min |
+| e. Single final test, 131 acquisitions | `uv run --locked --extra ml python run.py --online pilot public-test` | a, d; downloads 9 GB | 1 h 48 min the first time |
+| f. Confidence intervals and drivers | `uv run --locked --extra ml python run.py pilot public-explain` | e | about 20 min |
+
+The outputs, and the documents that explain them:
+
+| Step | Outputs (under `data/processed/ml-pilot/v3/`) | Explained in |
+|---|---|---|
+| b, c | `grd-alignment/`, `candidate-grd/` | [GRD training data](docs/grd_candidates.md) |
+| d | `chip-ranker/` | [chip ranker](docs/chip_ranker.md) |
+| e | `public-test/` | [public test](docs/public_test.md) |
+| f | `public-explain/` | [drivers and uncertainty](docs/model_drivers_and_uncertainty.md) |
+
+The xView3 labels cannot be redistributed, which is why step 3a is manual. `.env` (secrets) and
+`data/raw/` are never included in the repository or the zip.
+
 ## Using the data layer
 
 After installation, run `uv run python run.py --help`. The default is offline.

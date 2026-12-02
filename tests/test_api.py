@@ -259,7 +259,7 @@ def test_root_serves_the_built_map_or_explains_how(tmp_path):
 def test_ais_sources_offer_danish_on_demand_and_gfw_presence(tmp_path, monkeypatch):
     from shadow_ship_spotter import config
 
-    north_sea = "S1A_IW_GRDH_1SDV_20200928T171800_20200928T171825_034557_04058C_8FBC"
+    north_sea = "S1A_IW_GRDH_1SDV_20200928T171800_20200928T171831_034562_0405EA_F164"
     monkeypatch.setattr(config, "get_secret", lambda name: "token")
     offline = api.ais_sources(tmp_path, north_sea, (7.95, 55.3, 8.45, 55.6), online=False)
     assert [s["id"] for s in offline] == ["gfw-presence"]

@@ -34,3 +34,7 @@ data/processed/
 .env
 .env.*
 !.env.example
+
+# Built report preview (embeds every figure); the PDFs are the deliverables
+deliverables/out/report.html
+deliverables/out/*.zip
