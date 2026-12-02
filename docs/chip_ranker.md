@@ -1,6 +1,6 @@
 # Image-chip ranker: a CNN on top of v3
 
-**Short answer.** A small CNN looking at the radar patch around each peak halves the review workload of the high-recall queue at the same recall. Blended with v3's score, it also raises recall within the alert budget. This held on the validation pool used for selection and on two held-out test sets used for no choice. A fresh test on 131 untouched acquisitions of the xView3 public partition confirmed it: 36–47% fewer additional alerts than v3 at equal recall, lighter in every acquisition ([public test](public_test.md)). It is now the default ranker for `run.py detect`. The pure descriptors-versus-CNN comparison on identical partitions, which the course asks for, also favours the CNN.
+**Short answer.** A small CNN looking at the radar patch around each peak halves the review workload of the high-recall queue at the same recall. Blended with v3's score, it also raises recall within the alert budget. This held on the validation pool used for selection and on two held-out test sets used for no choice. A fresh test on 131 untouched acquisitions of the xView3 public partition confirmed it: 33–42% fewer additional alerts than v3 at equal recall, lighter in every acquisition ([public test](public_test.md)). It is now the default ranker for `run.py detect`. The pure descriptors-versus-CNN comparison on identical partitions, which the course asks for, also favours the CNN.
 
 ![Recall against workload: v3, the CNN alone and the frozen chip ranker](figures/chip_ranking.png)
 
