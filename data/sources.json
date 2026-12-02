@@ -150,7 +150,7 @@
     "license": "Copernicus Sentinel data terms (free, full and open)"
   },
   "gfw_api": {
-    "status": "located_not_used (token required)",
+    "status": "token tested 2026-12-01: events and hourly AIS presence by flag answer; presence by vessel paused by GFW (HTTP 404); no public track endpoint; adapter in src/shadow_ship_spotter/data/gfw.py",
     "needs": [
       "ais_map",
       "map_reveal"

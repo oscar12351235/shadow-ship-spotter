@@ -145,14 +145,21 @@ def row_times(window, rows) -> np.ndarray:
     return np.interp(np.asarray(rows, float) + window.row0, lines, times)
 
 
-def read_ais(data: Path, bbox: tuple[float, float, float, float], t0: float, t1: float):
+def read_ais(
+    data: Path,
+    bbox: tuple[float, float, float, float],
+    t0: float,
+    t1: float,
+    path: str = AIS_FILE,
+    sha256: str = AIS_SHA256,
+):
     """Class A/B positions with nine-digit MMSIs inside a lon/lat box and a UTC interval.
 
     The Danish CSV has no timezone. The archived-AIS check found 114 of 115 independent
     LSEG fixes agreeing within 10 s and about 100 m when read as UTC, so it is read as UTC.
     """
-    path = data / AIS_FILE
-    if file_hash(path) != AIS_SHA256:
+    source = data / path
+    if file_hash(source) != sha256:
         raise ValueError("Danish AIS day file differs from its pinned digest")
     cols = {
         "# Timestamp": "time",
@@ -169,7 +176,7 @@ def read_ais(data: Path, bbox: tuple[float, float, float, float], t0: float, t1:
     }
     west, south, east, north = bbox
     parts = []
-    for chunk in pd.read_csv(path, usecols=list(cols), chunksize=2_000_000, low_memory=False):
+    for chunk in pd.read_csv(source, usecols=list(cols), chunksize=2_000_000, low_memory=False):
         c = chunk.rename(columns=cols)
         c = c[
             c.transponder.isin(["Class A", "Class B"])

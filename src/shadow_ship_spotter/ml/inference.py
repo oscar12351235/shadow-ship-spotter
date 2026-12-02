@@ -219,9 +219,16 @@ def detect(
     ais: Path | None = None,
     online: bool = False,
     with_chips: bool = True,
+    progress=None,
 ) -> dict:
+    """``progress(stage)`` is called at each stage, for interfaces that report status."""
     from .grd_review import GrdWindow
 
+    def stage(name: str) -> None:
+        if progress is not None:
+            progress(name)
+
+    stage("resolving product")
     if model is None:
         found = [data / m for m in DEFAULT_MODELS if (data / m).is_file()]
         if not found:
@@ -232,6 +239,7 @@ def detect(
     pins = json.loads((data / GRD_PINS).read_text())
     geoid = grd.Geoid(grd.geoid_grid(data, pins.get("geoid"), online))
     interval = sensing_interval(product.parent)
+    stage("planning window")
     window, coverage = plan_window(product, geoid, bbox)
     meta: dict[str, Any] = dict(
         schema=SCHEMA,
@@ -260,13 +268,16 @@ def detect(
         tiles=tile_pins(data, tiles, pins["tiles"], online),
         geoid=pins.get("geoid"),
     )
+    stage("fetching radar window")
     win = GrdWindow(data, wpins, alias, online, root=INFER_ROOT)
+    stage("calibrating and masking water")
     vv, vh = win.sigma0()
     cover, fallback = win.water()
     labels = pd.DataFrame(
         columns=["review_id", "row", "col", "target", "annotation_source", "shore_km", "domain"]
     ).astype({"row": int, "col": int})
     labels["owi"], labels["worldcover"] = pd.Series(dtype=int), pd.Series(dtype=int)
+    stage("searching radar peaks")
     scan = scan_grid(
         win.scene(),
         labels,
@@ -283,6 +294,7 @@ def detect(
 
         return np.stack([vv, vh]), water_domain(cover, fallback)[1]
 
+    stage("scoring candidates")
     cand, frozen = score(scan.candidates, model_path, data, layers)
     west, south, east, north = bbox
     inside = cand.lon.between(west, east) & cand.lat.between(south, north)
@@ -307,6 +319,7 @@ def detect(
     det["status_reason"] = "no AIS source supplied"
     ais_meta: dict[str, Any] | None = None
     if ais is not None:
+        stage("matching AIS")
         positions = load_ais(ais)
         positions = positions[
             positions.lon.between(west - 0.2, east + 0.2)
@@ -424,6 +437,7 @@ def detect(
                     )
                 )
 
+    stage("writing results")
     for r in det.itertuples(index=False):
         props = dict(
             kind="detection",

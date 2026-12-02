@@ -81,6 +81,14 @@ uv run --locked --extra ml python run.py --online detect --scene <ESA product na
 On 131 untouched xView3 public acquisitions (11,751 reviewed vessels), the chip ranker needed
 36–47% fewer alerts than v3 at equal recall ([fresh test](docs/public_test.md)).
 
+The map application talks to a small backend (scene discovery, detection jobs, AIS and GFW
+context). Its endpoints are listed in [backend](docs/backend.md):
+
+```sh
+uv sync --locked --extra ml --extra api --all-groups
+uv run --locked --extra ml --extra api python run.py --online serve --port 8000
+```
+
 ## Where the project is now (2026-12-01)
 
 - ✅ **Step 2 (data foundation):**
@@ -114,6 +122,7 @@ Local secrets (e.g. the LSEG app key) go in a git-ignored `.env`; see `.env.exam
 | Everything, from scratch | [`context.md`](context.md) |
 | Running `run.py`, what each loader file does, and next steps | [Markdown walkthrough](docs/data_loader_walkthrough.md) · [Plain text](docs/data_loader_walkthrough.txt) |
 | How the loaders work together and how to explain them to teammates | [Flowcharts (PDF)](docs/data_loader_flowchart.pdf) · [Team presentation (PowerPoint)](docs/data_loader_presentation.pptx) |
+| The HTTP backend for the map, and what the GFW API provides | [`docs/backend.md`](docs/backend.md) |
 | Detections for any product and box, and the GeoJSON contract for the app | [`docs/inference.md`](docs/inference.md) |
 | The fresh, untouched test of all rankers on the xView3 public partition | [`docs/public_test.md`](docs/public_test.md) |
 | The CNN ranker on candidate patches and how it compares with v3 | [`docs/chip_ranker.md`](docs/chip_ranker.md) |
