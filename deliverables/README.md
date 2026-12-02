@@ -9,6 +9,7 @@ Deadline: **2 December 2026, 23:59 Paris time**, one `.zip` per group. A late su
 | Report: research paper, body pp. 1–10, references p. 11, supplementary pp. 12–17 | `out/report.pdf` | `paper/main.tex`, `paper/sections/`, `paper/supplementary/`, `paper/references.bib`; figures from `paper/scripts/make_figures.py` |
 | Compliance audit and traceability | `paper/COMPLIANCE.md` | — |
 | Team guide (internal, **not** in the zip): how everything works, likely questions and answers | `out/team_guide.pdf` | `guide/team_guide.tex` |
+| Presentation guide (internal, **not** in the zip): launching the app, demo links, speaking script for both decks, question routing, study plan | `out/presentation_guide.pdf` | `guide/presentation_guide.tex` |
 | Client (sales) deck, 11 slides, no equations | `out/sales_deck.pdf` | `slides/sales.tex` (Beamer, theme `slides/beamerthemesss.sty`); figures from `slides/scripts/make_slide_figures.py` |
 | Quant deck, 13 slides + 6 supplementary | `out/quant_deck.pdf` | `slides/quant.tex`; design notes in `slides/DESIGN_NOTES.md` |
 | Code, data pins, frozen models, results | inside the zip, under `code/` | every git-tracked file, plus `data/processed/ml-pilot/v3/` models and results |
@@ -29,8 +30,8 @@ The zip was checked from a fresh unzip:
    python deliverables/make_submission.py   # writes out/shadow_ship_spotter.zip (add --group N to name it by group)
    ```
 5. **Rehearse the timing:** 7.5 minutes per deck, all five members speaking. Suggested split:
-   - sales: David Kerz slides 1–4, Yoel Neddam 5–8, Paul Ebinger 9–11;
-   - quant: Oscar Bonnet slides 1–6, Clément Mattatia 7–11, Paul Ebinger 12–13; supplementary slides are for questions only.
+   - sales: David Kerz slides 1–4, Yoel Neddam 5–8, Viktor Ebinger 9–11;
+   - quant: Oscar Bonnet slides 1–6, Clément Mattatia 7–11, Viktor Ebinger 12–13; supplementary slides are for questions only.
    Everyone reads `out/team_guide.pdf` before the presentation.
 6. **Upload the zip before 23:59.** Open it once to check that the three PDFs are at the top level.
 

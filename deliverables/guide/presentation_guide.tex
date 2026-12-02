@@ -1,0 +1,228 @@
+% Internal presentation guide (not part of the submission): logistics, demo, speaking script,
+% question routing and study plan. Build: tectonic -X compile presentation_guide.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm,top=2.1cm,bottom=2.3cm]{geometry}
+\usepackage[default,semibold]{sourcesanspro}
+\usepackage{sourceserifpro}
+\usepackage{newtxmath}
+\usepackage{booktabs,tabularx,array,xcolor,enumitem,titlesec,fancyhdr}
+\usepackage[skins,breakable]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+
+\definecolor{navy}{HTML}{0E2A47}
+\definecolor{teal}{HTML}{167F86}
+\definecolor{wash}{HTML}{EEF3F7}
+\definecolor{muted}{HTML}{5E6873}
+\definecolor{accent}{HTML}{E4572E}
+\titleformat{\section}{\rmfamily\Large\color{navy}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\sffamily\large\bfseries\color{navy}}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{16pt}{7pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{muted}Shadow Ship Spotter: presentation guide}
+\fancyhead[R]{\small\color{muted}Internal, not for submission}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\sloppy
+
+\newtcolorbox{note}[1][]{enhanced,breakable,frame hidden,colback=wash,arc=0pt,
+  borderline west={2pt}{0pt}{teal},left=8pt,right=8pt,top=4pt,bottom=4pt,
+  title={#1},coltitle=teal,fonttitle=\bfseries\small,attach title to upper={\par\smallskip}}
+% speaking script: slide number, speaker, text
+\newcommand{\slide}[3]{\par\noindent\textbf{\color{navy}Slide #1}\enspace{\small\color{teal}\bfseries #2}\par\vspace{-2pt}%
+  \begin{tcolorbox}[enhanced,breakable,frame hidden,colback=white,arc=0pt,borderline west={1.2pt}{0pt}{navy!35},left=8pt,right=4pt,top=2pt,bottom=2pt]\itshape #3\end{tcolorbox}}
+\newcommand{\qr}[3]{\textbf{\color{navy}#1}\enspace{\small\color{teal}[#2]}\\ #3\par\smallskip}
+
+\begin{document}
+
+\begin{center}
+{\rmfamily\fontsize{22}{26}\selectfont\color{navy}Presentation guide\par}
+\vspace{3pt}
+{\large Logistics, demonstration, speaking script and questions\par}
+\vspace{4pt}
+{\small\color{muted}Shadow Ship Spotter \textperiodcentered{} internal, not part of the submission\par}
+\end{center}
+
+\section{Roles and timing}
+Fifteen minutes in total, about 7.5 per deck, then questions. All five members speak. Read the team guide (\texttt{team\_guide.pdf}) first; this document assumes it.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+Deck & Speaker & Slides \\
+\midrule
+Sales (client) & David Kerz & 1--4: title, client's problem, the difficulty, the product (and the live demo, see Section~4)\\
+ & Yoel Neddam & 5--8: value, AIS comparison, context of gaps, planning\\
+ & Viktor Ebinger & 9--11: positioning, limits, pilot proposal\\
+Quant & Oscar Bonnet & 1--6: problem, data, leakage, pipeline, models and hyper-parameters\\
+ & Clément Mattatia & 7--11: metric, results, drivers, AIS correlation, interpretation\\
+ & Viktor Ebinger & 12--13: comparison with existing work, limitations\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Each script below is about 1,000--1,100 words, or 7.5 to 8 minutes at a normal pace. Rehearse once with a timer; if you run long, cut the sentences in brackets. Never read the slides aloud: say the sentence, point at the figure.
+
+\section{Before the presentation}
+\subsection*{The day before}
+\begin{enumerate}
+\item \texttt{git pull}, then install: \texttt{uv sync --locked --extra ml --extra api --all-groups}.
+\item Build the interface once: \texttt{cd frontend \&\& npm ci \&\& npm run build \&\& cd ..}
+\item Check that \texttt{.env} contains \texttt{GFW\_API\_ACCESS\_TOKEN} (never show it on screen).
+\item Start the app (Section~3) and open every demonstration link of Section~4. Each must load in a few seconds. If one takes about a minute, let it finish: it is then cached.
+\item Record a 90-second screen video of the demonstration (QuickTime, File > New Screen Recording) as a backup.
+\item Put \texttt{sales\_deck.pdf} and \texttt{quant\_deck.pdf} on a USB stick and in your email.
+\end{enumerate}
+\subsection*{Fifteen minutes before}
+\begin{enumerate}
+\item Laptop charged, adapter (HDMI or USB-C) tested on the projector, notifications off (Do Not Disturb), other applications closed.
+\item Start the server, open the decks in full screen, and open the demonstration links in browser tabs, in order. Browser zoom about 110\% so the panel is readable.
+\item Connect to the wifi and check that the map background appears. If it does not, use the offline plan (Section~3).
+\end{enumerate}
+
+\section{Launching the application}
+From the repository root:
+\begin{note}[Commands]
+\texttt{uv run --locked --extra ml --extra api python run.py --online serve --port 8000}\\
+then open \url{http://127.0.0.1:8000/}. Stop with Ctrl+C. Use a port of 1024 or above.
+\end{note}
+
+\subsection*{What needs internet}
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}Xll@{}}
+\toprule
+Feature & Internet & Notes\\
+\midrule
+Cached results: detections, statuses, radar view, evidence panel & no & loaded from \texttt{data/processed/detections/api/}\\
+North Sea 2020 example, including ``Find imagery'' & no & tested offline: same counts and radar view\\
+Map background (OpenStreetMap tiles) & yes & without it, use the Radar view\\
+``Find imagery'' for 2026 dates (Planetary Computer catalogue) & yes & offline it says ``No imagery available''\\
+GFW layers, planning layers & yes & the GFW token is read from \texttt{.env}\\
+A new zone or date & yes & about a minute: never do it live\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{Offline plan.} If the wifi fails, start the server with \texttt{--no-online} instead of \texttt{--online}, open the North Sea 2020 link and use the Radar view (the map background will be blank). Show the screenshots in the decks for the rest, or play the backup video.
+
+\textbf{Docker.} Not needed and not worth the risk now: the app runs from the repository on your laptop, and it needs internet for the map and the live data whatever the packaging. The submitted zip and its README are what the instructor needs.
+
+\section{Live demonstration (60--90 seconds)}
+Recommended: during sales slide 4, with Oscar at the keyboard and David narrating. Keep a longer version for questions. Status colours in the app: matched blue, unmatched orange, \textbf{fixed structure green} (ochre on the slides), insufficient grey.
+
+\subsection*{1. North Sea near Esbjerg, 28 September 2020 (main case)}
+\url{http://127.0.0.1:8000/?bbox=7.95,55.30,8.45,55.60&date=2020-09-28&reveal=1}
+\begin{itemize}
+\item The result appears: 68 AIS-visible vessels; 85 detections in the budget queue: \textbf{48 matched, 20 unmatched, 16 fixed structures, 1 insufficient}.
+\item Say: ``the slide showed the single-pass result; the application also checks other passes, so 15 contacts that reappear at the same spot are recognised as fixed structures.''
+\item Click \textbf{Radar}: the ships are the bright dots under the circles.
+\item Click a blue detection: radar patch, score, rank, the matched vessel (MMSI) and the distance. Click an orange one: the reason (AIS received nearby, no position reported).
+\item Switch the queue to high-recall, then back; mention \textbf{Export observation} for audit.
+\end{itemize}
+
+\subsection*{2. Pingtan, Taiwan Strait, 27 November 2026, 21:51 UTC (context)}
+\url{http://127.0.0.1:8000/?bbox=119.45571899414064,25.26829421156167,120.01327514648439,25.713311550538435&date=2026-11-27&scene=S1C_IW_GRDH_1SDV_20261127T215122_20261127T215152_010528_0150C1_60FF&ais=gfw-presence&reveal=1}
+\begin{itemize}
+\item 63 detections in the budget queue, 59 unmatched. Open the evidence panel: almost no vessel normally reports AIS here at this hour, and GFW's own detector saw the same vessels without matching them to AIS.
+\item Say: ``the product does not claim 59 dark ships: it tells the analyst that this gap is normal here at this hour.''
+\end{itemize}
+
+\subsection*{3. Pingtan, 24 November 2026, 10:08 UTC (fish farms), optional}
+\url{http://127.0.0.1:8000/?bbox=119.45571899414064,25.26829421156167,120.01327514648439,25.713311550538435&date=2026-11-24&scene=S1D_IW_GRDH_1SDV_20261124T100856_20261124T100925_005608_00ABFF_DF94&ais=gfw-presence&reveal=1}\\
+325 green fixed structures among 721 budget detections: aquaculture recognised because it reappears on other passes.
+
+\subsection*{4. North Sea, 24 November 2026 (last week's image, Sentinel-1D), optional}
+\url{http://127.0.0.1:8000/?bbox=7.95,55.30,8.45,55.60&date=2026-11-24&ais=danish&reveal=1}\\
+52 AIS-visible vessels; budget queue: 40 matched, 16 unmatched, 30 fixed structures (wind farm), 1 insufficient.
+
+\textbf{Avoid}: Hainan 2019 (every detection ``insufficient''), the Pearl River (about 650 detections), any new zone, zones above 60\,km per side.
+
+% =====================================================================================
+\section{Speaking script: sales deck}
+\slide{1}{David}{Good afternoon. We are Shadow Ship Spotter. In the next seven minutes we will show how satellite radar and machine learning let an analyst find the ships that do not report their position, and how much review time that saves. I am David, with Yoel and Viktor; Oscar and Clément will then show how it was built.}
+\slide{2}{David}{Most ships announce their position by radio, through a system called AIS. But carrying it is mandatory only for some vessels, it can be switched off, and reception is patchy. A study published in \emph{Nature} in 2024 found that 72 to 76 percent of the world's industrial fishing vessels are not publicly tracked, and illegal fishing alone is estimated at 10 to 23 billion dollars a year. For our clients this is a concrete exposure. A fisheries authority must decide where to send a limited number of patrols. An insurer covers vessels whose activity it cannot verify. A bank financing a cargo must know which voyages need enhanced due diligence. They all face the same question: which radar contacts deserve an analyst's attention first?}
+\slide{3}{David}{Satellite radar answers part of it. The European Sentinel-1 satellites image coastal seas every few days, for free, at night and through cloud, and ships appear as bright points. The problem is that waves, rocks, platforms, turbines and fish farms appear as bright points too. One 60 by 60 kilometre image holds around thirty thousand of them, and an analyst can check a few dozen. Today's method flags spots brighter than the surrounding sea: to find 85 percent of the ships in a 50 by 50 kilometre zone, it raises about four thousand alerts. With that many alerts, ships are missed, or the review is abandoned.}
+\slide{4}{David (Oscar at the keyboard)}{Shadow Ship Spotter puts this in one view. One: the analyst chooses a zone and a date; the map shows in advance where radar images and ship reports exist. Two: our model ranks every bright point so that ships come first, within the client's review budget. Three: every contact is labelled: it matches a reported position, it does not although reception was possible, it is a fixed structure, or there is not enough information. [Live demonstration, Section 4, case 1.] Yoel will show what this changes.}
+\slide{5}{Yoel}{We tested the product once, on 131 radar images never used while building it, with 11,751 ships checked by analysts. The grey curve is today's brightness rule; the dark curve is our product. To find 85 percent of the ships we need 6.7 times fewer alerts: about 600 instead of 4,000 on a 50 by 50 kilometre zone. With a fixed budget of 125 alerts, we find 61 percent of the ships instead of 25 percent. [If you assume 30 seconds per alert, and that is an assumption, not a measurement, reaching 85 percent of the ships takes about five hours of analyst time instead of thirty-three, per zone and per image.]}
+\slide{6}{Yoel}{Finding the ship is half the job; the other half is knowing whether it reported its position. This is the North Sea near Esbjerg. Of 85 contacts in the review queue, 47 match a position reported by a ship, 35 have no reported position although AIS was received nearby, one is a fixed structure and two lack information. To make the comparison trustworthy, we move each reported position to the exact second the radar imaged that spot, and we correct a known radar effect that shifts moving ships. That cut the position error on moving ships from 286 to 24 metres.}
+\slide{7}{Yoel}{But a missing match is not an accusation. Off Pingtan Island, in the Taiwan Strait, Global Fishing Watch's own satellite system matched 56 percent of the ships it saw on evening passes, and none on early-morning passes. Same sea, same detector: the difference is the hour and the AIS reception. So for every zone we report the share of ships that normally report at that place and hour, we flag contacts that reappear at the same place on other passes, which was 55 percent of the queue off Pingtan, mostly fish farms, and we show whether an independent system saw the same ship.}
+\slide{8}{Yoel}{Before any analysis, the planning view shows where and when the satellites look. In the South China Sea, coastal waters were imaged on up to 30 days in two months; the open sea not at all. The analyst sees image days, footprints and ship-report coverage before choosing a zone, and every observation can be exported for audit. Viktor will place this against existing services.}
+\slide{9}{Viktor}{Global Fishing Watch is the global reference: public maps, vessel length and type, published in \emph{Nature}. Skylight is an operational platform for authorities, though its performance is not published. The best research models detect ships very well on a benchmark, but do not compare them with AIS. Our position is different: a review queue sized to a client's own zones and budget, an auditable comparison with reported positions that says when the absence of AIS means something, one frozen test with confidence intervals, and open code.}
+\slide{10}{Viktor}{The limits, clearly. On unseen images the product finds about six ships in ten within a tight budget, and 86 percent with the deeper queue. It works best in West Africa and least well in the North Sea. A ship without a reported position is a lead, not proof: it may be small, out of AIS range, or a false alarm. On unfamiliar coasts, such as Chinese fish farms, false alarms rise. And Sentinel-1 does not image the open South China Sea.}
+\slide{11}{Viktor}{We therefore propose a three-month pilot on your waters. You receive the application and its exports on your zones; each month, a ranked list of contacts without a reported position, with the evidence for each; and a hit rate measured on your own waters by your analysts. We need a few hundred contacts reviewed by your team to adapt the model to your coasts, access to licensed historical AIS data for the region, and optionally optical imagery where radar does not look. With the same review budget, your team finds about 2.4 times as many ships, and knows which gaps are unusual. Thank you.}
+
+% =====================================================================================
+\section{Speaking script: quant deck}
+\slide{1}{Oscar}{We now take the technical owner's view: how the product was built, and how we know it works. I will cover the problem, the data and the models; Clément the evaluation and the AIS correlation; Viktor the comparison and the limits.}
+\slide{2}{Oscar}{The difficulty is not seeing ships but ranking them. On our test set there are 4.34 million candidate bright maxima for 11,751 reviewed vessels: about 370 candidates per vessel. The decision we support is which contacts an analyst reviews first under a fixed capacity, and which of them lack an AIS position. Our benchmark is the contrast rule of CFAR-type threshold detectors: rank each peak by its contrast with a ring of surrounding sea.}
+\slide{3}{Oscar}{The labels are xView3-SAR analyst-reviewed vessels, which SARFish re-gridded onto the original ESA GRD products. We read the identical products from Planetary Computer, so we train on what we deploy. Preparation: radiometric calibration, sigma-nought equals DN squared over A-sigma squared, keeping thermal noise; and a terrain and geoid correction of the tie points, which cut the median geolocation error from 24.7 to 5.5 metres. [We also found and fixed an undocumented row convention in the label file.]}
+\slide{4}{Oscar}{Leakage control. The unit of partition is the acquisition: candidates in one image share weather and sea state, so each image belongs to a single partition. 29 acquisitions for training, 8 for validation, where every choice was made, 8 for an intermediate check, and 131 for the final test, scored once with frozen, hashed models. Nineteen public acquisitions were excluded beforehand, including two that share a satellite pass with development data. Features come only from radar pixels; labels never enter them, and AIS is used only after ranking. The data are cross-sectional, so the dependence that matters is spatial, which is why we report results by region.}
+\slide{5}{Oscar}{The pipeline. From the calibrated image we extract contrast candidates with a permissive threshold. Two learned rankers score them: gradient-boosted trees on 14 engineered features, and a convolutional network on a five-channel 32 by 32 patch: VV, VH, both relative to the local sea, and the water mask. Their scores are blended into two queues, and the budget queue goes to AIS correlation.}
+\slide{6}{Oscar}{The trees: 400 trees of depth 5, learning rate 0.05, weighted binomial deviance, with per-acquisition class masses of 0.5 for vessels, 0.1 for reviewed non-vessels and 0.4 for background. The CNN: three convolution blocks, global average and max pooling, 81 thousand parameters, AdamW with a one-cycle schedule and flips, trained on 87 thousand hard background patches. The blend is a quarter trees, three quarters CNN. Every setting was chosen on validation by one rule: the fewest additional alerts at 90 percent recall. Clément will show how we evaluated it.}
+\slide{7}{Clément}{Our metric follows the client's constraint. Recall is the share of reviewed vessels matched one-to-one within 200 metres. Workload is the number of additional alerts per 100 square kilometres, because capacity is a number of alerts and zones differ in size. Accuracy would be meaningless with 370 candidates per vessel, and precision is only a lower bound, because some unreviewed candidates are vessels. On the curve, the blend in navy dominates the benchmark in grey at every workload up to 90 percent recall. Uncertainty comes from a scene bootstrap: 2,000 resamples of whole acquisitions, paired across models.}
+\slide{8}{Clément}{At a budget of 5 alerts per 100 square kilometres, recall rises from 25.4 percent for the benchmark to 49.1 for the trees, 57.5 for the CNN alone and 61.1 for the blend. These are read at exactly the same workload for all four models; nothing is chosen on the test. The deployable queue, with its cut-off frozen on validation, gives 59.2 percent at 4.6 alerts. Paired differences: plus 35.8 points over the benchmark and plus 12.1 over the trees, and 6.7 times fewer alerts than the benchmark for 85 percent recall. The high-recall queue reached 85.8 percent, short of its 90 percent target.}
+\slide{9}{Clément}{What drives the predictions? Permutation importance on the trees: shuffling VH contrast costs 44.8 recall points, far ahead of brightness and sea level. The CNN agrees: occlusion puts 96 percent of its evidence within 80 metres of the peak, and removing VH hurts it seven times more than removing VV. Physically, metal scatters into the cross-polarised channel, where the sea is dark. Within the blend, the CNN carries the result.}
+\slide{10}{Clément}{AIS correlation. We interpolate each vessel's AIS track to the acquisition time of each image row, and correct the azimuth shift of moving targets, delta equals minus R v-r over V; that cut the residual from 286 to 24 metres. Then a one-to-one assignment within 300 metres. To check that matches are not coincidences we shifted AIS by 2 to 5 kilometres: 38 matches against 1.7 expected by chance. Statuses follow a strict order: matched; fixed if it recurs within 30 metres on another pass; unmatched only if AIS reception is demonstrated nearby; otherwise insufficient.}
+\slide{11}{Clément}{Unmatched detections need interpretation. Off Pingtan, Global Fishing Watch's independent detector matched 56 percent on evening passes and none on early-morning passes; on the early pass, our queue contained all 39 vessels it detected. And 54.9 percent of our budget detections recur at the same place on other passes, against 1.2 percent by chance: aquaculture. An unmatched detection is a candidate for review, not evidence of illegal activity. Viktor will compare this with existing work.}
+\slide{12}{Viktor}{Against the literature: Paolo and colleagues in \emph{Nature} process 750 thousand scenes with vessel length and type, and the xView3 winners are stronger full-scene detectors. Their figures are not comparable with ours, because data, labels and metrics differ, and they remain the reference for detection. Our contribution is a workload-based evaluation on the deployed product, with a single frozen test, and a reception-aware AIS status that the open prototypes we reviewed do not provide.}
+\slide{13}{Viktor}{The limitations. The cut-off chosen on eight validation images did not transfer exactly. The North Sea is the hardest region. The model was trained on European and West African waters, so Asian coasts with fish farms produce more false alarms, and we have no labelled test there. Precision is a lower bound, and our intervals cover new images from the same regions, not a new region. With more time: hard negatives from the persistence test, labels and a frozen test in Asia, cross-validation by image, several training seeds, calibrated probabilities, and length estimation. Thank you; we are happy to take questions.}
+
+% =====================================================================================
+\section{Questions and who answers}
+Routing rule: the speaker of the slide answers; anything technical goes to Oscar (data, models, application) or Clément (evaluation, statistics, AIS); anything about clients, value or the market goes to David or Yoel; comparison and limits to Viktor. Hand over openly: ``Clément worked on the evaluation, he will take this.'' Full answers are in the team guide, Sections 13 to 15.
+
+\subsection*{Likely after the sales deck}
+\qr{Who exactly would buy this, and for how much?}{David}{Fisheries authorities, coast guards, insurers and banks' compliance teams. We have not priced it; the value is analyst time: 6.7 times fewer alerts for the same ships, about 5 hours instead of 33 per zone and image at an assumed 30 seconds per alert.}
+\qr{Is 61\% good enough? You miss 4 ships in 10.}{Yoel}{Within a tight budget, yes, compared with 25\% today; with the deeper queue it finds 86\%. The client chooses the trade-off between alerts and coverage.}
+\qr{Why does slide 5 say 61\% and slide 10 say 59\%?}{Yoel, then Clément}{61\% is read at exactly the same budget as the benchmark, for a fair comparison; 59\% is what the queue fixed in advance delivered.}
+\qr{Can you prove a vessel is fishing illegally?}{Viktor}{No, and we never claim it. An unmatched contact is a lead for review.}
+\qr{Why not just use Global Fishing Watch?}{Viktor}{GFW is the reference for global detection. We offer a queue sized to the client's zones and budget and an auditable AIS comparison; the two are complementary.}
+\qr{What do you need from the client?}{Viktor}{A few hundred reviewed contacts, licensed historical AIS for its region, optionally optical imagery.}
+\qr{How does the model decide what is a ship?}{David, then Oscar}{It looks at how much brighter the spot is than the sea, especially in the radar channel where the sea is dark, and at the shape of the spot in a small image around it.}
+
+\subsection*{Likely after the quant deck}
+\qr{How did you prevent leakage?}{Oscar}{Split by acquisition, choices on validation, frozen hashed models, one final test, two shared-pass acquisitions excluded, no labels or AIS in the features.}
+\qr{Do you have 15 features?}{Oscar}{The raw data are images: the CNN works on 5,120 values per candidate, 2,048 of them raw radar pixels; the trees use 14 features engineered from them. The instructor confirmed the dataset.}
+\qr{Why trees and a CNN? Why no logistic regression?}{Oscar}{See the team guide, Section 14: a logistic regression was run only in the early pilot, on a different task; no random forest.}
+\qr{Boosting versus random forests?}{Oscar}{Forest: deep independent trees averaged, lower variance. Boosting: small trees added sequentially on the errors, lower bias, gradient descent with learning rate 0.05.}
+\qr{One seed?}{Oscar}{Yes, seed 4104; training randomness is not in the intervals; five seeds would be next.}
+\qr{Was 61.1\% picked on the test?}{Clément}{A reading at a fixed workload, identical for all models; the deployable figure is 59.2\%.}
+\qr{Why not AUC?}{Clément}{The client works at a false-positive rate of about 0.4\%; AUC averages over all rates.}
+\qr{Why not cross-validation?}{Clément}{We kept the dataset's fixed split; grouped cross-validation by image is the next step, as the 85.8\% shows.}
+\qr{What does the bootstrap assume?}{Clément}{Independence between images, not within them: whole images are redrawn, like a block bootstrap; valid for the same regions, not a new one.}
+\qr{Is the improvement significant?}{Clément}{Paired intervals exclude zero: +32.0 to +39.3 points over the benchmark, +10.4 to +13.8 over the trees.}
+\qr{Covariate shift in Asia?}{Viktor, then Oscar}{Admitted: no labelled test in Asia; the persistence check helps; Asian labels are the first next step.}
+\qr{Who is responsible for AI-written code?}{Oscar}{We are; we directed and verified it. Re-computation caught and corrected an error (36--47\% became 33--42\%).}
+
+% =====================================================================================
+\section{Study plan for Oscar and Clément}
+Split by the slides each presents, so that each of you is the reference for one half and can rescue the other.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Oscar (quant slides 1--6, demo) & Clément (quant slides 7--11)\\
+\midrule
+Team guide sections & 2 Data, 3 Data loader, 4 Candidates, 5 Trees, 6 CNN, 7 Queues, 10 Application & 8 Evaluation, 9 AIS correlation, 11 Comparison, 12 Limitations\\
+Report sections & 3 Data, 4.1--4.5 Methodology, Supplementary Tables S1--S2 & 5 Experimental design, 6 Results, 4.6--4.9 AIS, Supplementary Tables S3--S6\\
+Course-linked questions & seeds, simple baselines, boosting versus forests, 15 features, AI responsibility, over-fitting, patch size & 61.1 versus 59.2, AUC, cost-based thresholds, cross-validation, bootstrap assumptions, VV importance, covariate shift\\
+Must explain on a whiteboard & the CNN layer by layer; how boosting fits trees; calibration and geolocation & the recall--workload curve; the bootstrap; the Doppler shift and one-to-one matching\\
+Demo & runs it and answers app questions & knows the Pingtan context case\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Both must know by heart}: 370 candidates per vessel; 29/8/8/131 acquisitions; 61.1\% against 25.4\% (59.2\% deployable); 6.7 times fewer alerts; +35.8 and +12.1 points; 85.8\% high-recall; VH contrast 44.8 points; 286 to 24\,m; 38 against 1.7 matches; 56\% against 0\%; 54.9\% against 1.2\%.
+
+\textbf{Suggested order}: two hours each on your half; then 30 minutes in which each asks the other ten questions from the other's half (use Sections 13 to 15 of the team guide); then one timed run of both decks with the whole team.
+
+\section{Words to use and to avoid}
+\begin{itemize}
+\item Say ``unmatched detection'', ``lead for review'', ``not publicly tracked''. Avoid ``illegal'', ``dark ship confirmed'', ``we detect all ships''.
+\item Say ``recall at a fixed workload''. Avoid ``accuracy''.
+\item Say ``GFW remains the reference for detection''. Avoid ``better than Global Fishing Watch''.
+\item If you do not know: ``I will let Clément (or Oscar) answer, he worked on that part.''
+\end{itemize}
+
+\end{document}

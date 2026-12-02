@@ -50,6 +50,7 @@ def slides() -> None:
 def guide() -> None:
     """The team's internal guide (deliverables/guide), kept out of the submission zip."""
     compile_tex(HERE / "guide", "team_guide", OUT / "team_guide.pdf")
+    compile_tex(HERE / "guide", "presentation_guide", OUT / "presentation_guide.pdf")
 
 
 if __name__ == "__main__":
