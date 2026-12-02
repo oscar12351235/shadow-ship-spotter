@@ -1,6 +1,6 @@
 # Fresh test on the xView3 public partition
 
-**Short answer.** On 131 acquisitions never used for anything before, the frozen chip ranker needs 36–47% fewer additional alerts than v3 at the same recall. It is lighter than v3 in every one of the 131 acquisitions, and better within the alert budget in all three regions. Neither operating goal is met: 90% recall takes about 54 additional alerts per 100 km² even with a hindsight cutoff, and the frozen high-recall cutoff lands at 86% recall rather than 90%.
+**Short answer.** On 131 acquisitions never used for anything before, the frozen chip ranker needs 33–42% fewer additional alerts than v3 at the same recall. It is lighter than v3 in every one of the 131 acquisitions, and better within the alert budget in all three regions. Neither operating goal is met: 90% recall takes about 54 additional alerts per 100 km² even with a hindsight cutoff, and the frozen high-recall cutoff lands at 86% recall rather than 90%.
 
 ![Recall against workload on the untouched public partition](figures/public_test.png)
 
@@ -31,14 +31,16 @@
 | CNN alone | 85.5%, 26.7 | 52.8%, 4.1 | 57.5% |
 | **Chip ranker** | **85.8%, 26.4** | **59.2%, 4.6** | **61.1%** |
 
-The frozen high-recall queues stop at different recalls. At equal recall, with a hindsight cutoff per ranker:
+The frozen high-recall queues stop at different recalls. At equal recall, with a hindsight cutoff per ranker (the first cutoff that reaches the recall):
 
 | Additional alerts / 100 km² needed for | 80% recall | 85% recall | 90% recall |
 |---|---:|---:|---:|
-| Radar contrast only | 133.8 | 179.2 | 207.4 |
-| v3 | 25.3 | 46.9 | 85.5 |
-| CNN alone | 18.2 | 25.1 | 63.3 |
-| **Chip ranker** | **15.5** | **25.1** | **54.4** |
+| Radar contrast only | 132.8 | 159.0 | 202.7 |
+| v3 | 24.9 | 40.3 | 79.6 |
+| CNN alone | 16.1 | 24.9 | 54.9 |
+| **Chip ranker** | **14.4** | **23.8** | **53.7** |
+
+*Corrected on 2 December 2026.* An earlier version of this table read the first of 60 curve points at or above each recall, which overstates the alerts (for example v3 at "85%" was v3 at 86.4%). The values above use the exact cutoff. They give 33–42% fewer alerts than v3, where the earlier reading gave 36–47%. Confidence intervals are in [what drives the model and how sure we are](model_drivers_and_uncertainty.md).
 
 By region (frozen queues; hindsight recall at 5 alerts per 100 km² in brackets):
 

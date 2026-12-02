@@ -201,7 +201,28 @@ Each reveal now adds evidence beyond AIS:
 - a one-line reading of all of these.
 
 The detector is judged on labelled data and against GFW's independent detector; AIS tells which
-detections are publicly identified. The map also gained planning layers (Sentinel-1 days imaged,
+detections are publicly identified.
+
+**Drivers and confidence intervals, 2 December 2026.** [Model drivers and uncertainty](docs/model_drivers_and_uncertainty.md)
+(`run.py pilot public-explain`: frozen models, cached public test, nothing retrained.)
+
+Scene-level bootstrap (2,000 resamples of the 131 test acquisitions, paired across models):
+- **Recall at 5 alerts per 100 km²:** chip ranker 61.1% (57.0–65.6), v3 49.1%, contrast rule
+  25.4%. Paired gain over v3: +12.1 points (10.4–13.8). The chip ranker wins in 100% of resamples.
+- **Alerts for 85% recall:** the contrast rule needs 6.7× (5.0–8.7) the chip ranker's.
+- **Goals:** the high-recall queue's recall interval, 83.1–88.3%, misses the 90% goal; the
+  budget queue's 4.6 alerts (3.8–5.4) meets the 5-alert target within uncertainty.
+- **Correction:** equal-recall alerts now use exact cutoffs, giving 33–42% fewer alerts than v3
+  (the earlier 36–47% came from a coarse curve reading).
+
+Drivers:
+- **v3 trees:** permutation importance within acquisitions. VH contrast with the sea costs 44.8 of
+  49 recall points when shuffled; peak brightness 19.6; local sea level 18.7; shape 8.6.
+- **Chip ranker:** shuffling the CNN output drops recall from 61% to 7%; shuffling the v3 part
+  costs 10 points.
+- **CNN:** it relies most on VH and on contrast with the patch, and 96% of its mean evidence lies
+  within the central 80 m. False alerts look the same to it, which is why compact coastal
+  structures confuse it. The map also gained planning layers (Sentinel-1 days imaged,
 footprints, AIS density), an observation export (zip with `summary.md`) and a queue explanation.
 
 The historical Hainan study returned two 80 × 80 raw-DN windows and 231 WGS84 parent
@@ -345,7 +366,7 @@ detection.
 | Ranker trained on many acquisitions | ✅ 29 training acquisitions; high-recall workload 3.6× lower on untouched tests; both goals still unmet |
 | Model training (descriptors vs CNN) | ✅ pilot on three scenes; repeated on 29 GRD acquisitions, where the CNN halves the workload |
 | Image-chip ranker | ✅ frozen on validation; default for `run.py detect`; confirmed on a fresh test |
-| Fresh test (xView3 public partition) | ✅ 131 untouched acquisitions: chip ranker 36–47% fewer alerts than v3 at equal recall |
+| Fresh test (xView3 public partition) | ✅ 131 untouched acquisitions: chip ranker 33–42% fewer alerts than v3 at equal recall |
 | Matching code | ✅ North Sea prototype: interpolated AIS, radar motion correction, reception rule, fixed-structure mask |
 | Inference entry point for the app | ✅ `run.py detect`: any product and box to GeoJSON (`docs/inference.md`) |
 | Backend (FastAPI) | ✅ `run.py serve`: scenes, detection jobs, AIS, GFW context (`docs/backend.md`) |
@@ -389,7 +410,7 @@ detection.
    model, not more of the same labels.
 7. **Image patches beat hand-made peak features.** With enough reviewed acquisitions, a CNN on
    320 m patches halved the high-recall workload of the 14-feature ranker at equal recall. A fresh
-   test on 131 untouched acquisitions confirmed 36–47% fewer alerts, in every acquisition.
+   test on 131 untouched acquisitions confirmed 33–42% fewer alerts, in every acquisition.
 8. **Models must be trained on the product they run on.** The xView3-trained v2 ranker,
    applied to raw GRD after brightness offsets, ranked worse than radar contrast alone at five
    alerts per 100 km².
@@ -1130,8 +1151,9 @@ the South China Sea still needs separate, locally reviewed data.
 **Fresh public-partition test, 2026-12-01** ([details](docs/public_test.md)):
 - ✅ Label placement by corrected geolocation: brightest pixel within 20 m for 55.0% of 11,653
   vessels (validation 55%).
-- ✅ Frozen rankers scored once. Chip vs v3 at equal recall: 15.5 vs 25.3 (80%), 25.1 vs 46.9 (85%),
-  54.4 vs 85.5 (90%) additional alerts per 100 km². Chip lighter in 131 of 131 acquisitions.
+- ✅ Frozen rankers scored once. Chip vs v3 at equal recall: 14.4 vs 24.9 (80%), 23.8 vs 40.3 (85%),
+  53.7 vs 79.6 (90%) additional alerts per 100 km² (exact cutoffs; corrected 2 December from a
+  coarse curve reading). Chip lighter in 131 of 131 acquisitions.
 - ✅ 124 tests, ruff, black, mypy and the lockfile check passed.
 
 **Backend, 2026-12-01** ([details](docs/backend.md)):
@@ -1662,7 +1684,7 @@ Statements marked ❓ come from general background knowledge, not something we v
   - 120 tests passed.
 - 2026-12-01. Fresh test on the xView3 public partition (`run.py pilot public-test`):
   - 131 untouched acquisitions; labels placed by corrected geolocation.
-  - Chip ranker: 36–47% fewer alerts than v3 at equal recall, lighter in every acquisition.
+  - Chip ranker: 33–42% fewer alerts than v3 at equal recall, lighter in every acquisition.
   - Budget queue: 59.2% recall against 50.6% for v3.
   - Fixed exclusion on network errors. 124 tests passed. [Fresh test](docs/public_test.md)
 - 2026-12-01. Merged PRs #2–#5. Added the FastAPI backend (`run.py serve`, `docs/backend.md`)

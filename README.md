@@ -79,7 +79,7 @@ uv run --locked --extra ml python run.py --online detect --scene <ESA product na
 ```
 
 On 131 untouched xView3 public acquisitions (11,751 reviewed vessels), the chip ranker needed
-36–47% fewer alerts than v3 at equal recall ([fresh test](docs/public_test.md)).
+33–42% fewer alerts than v3 at equal recall ([fresh test](docs/public_test.md)).
 
 The map application talks to a small backend (scene discovery, detection jobs, AIS and GFW
 context). Its endpoints are listed in [backend](docs/backend.md):
@@ -130,6 +130,7 @@ Local secrets (e.g. the LSEG app key) go in a git-ignored `.env`; see `.env.exam
 | The HTTP backend for the map, and what the GFW API provides | [`docs/backend.md`](docs/backend.md) |
 | Where AIS comes from (Danish archive on demand, GFW presence at cell level), and how often satellites look | [`docs/ais_and_satellite_sources.md`](docs/ais_and_satellite_sources.md) |
 | Why few detections match AIS in some places, and what the detector is evaluated against instead | [`docs/evaluating_detections.md`](docs/evaluating_detections.md) |
+| What drives the model's predictions, and confidence intervals on the test results | [`docs/model_drivers_and_uncertainty.md`](docs/model_drivers_and_uncertainty.md) |
 | Detections for any product and box, and the GeoJSON contract for the app | [`docs/inference.md`](docs/inference.md) |
 | The fresh, untouched test of all rankers on the xView3 public partition | [`docs/public_test.md`](docs/public_test.md) |
 | The CNN ranker on candidate patches and how it compares with v3 | [`docs/chip_ranker.md`](docs/chip_ranker.md) |

@@ -47,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
             "reveal-north-sea",
             "chip-ranker",
             "public-test",
+            "public-explain",
         ),
     )
     pilot.add_argument("--output", type=Path, help="new directory for the completed run")
@@ -125,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
                     "reveal-north-sea",
                     "chip-ranker",
                     "public-test",
+                    "public-explain",
                 )
                 and find_spec("sklearn") is None
             ):
@@ -171,6 +173,22 @@ def main(argv: list[str] | None = None) -> int:
                             m: {q: {k: r[q][k] for k in shown} for q in ("recall", "budget")}
                             for m, r in result["results"]["all"].items()
                         },
+                    }
+                elif a.stage == "public-explain":
+                    from .ml.explain import run as explain
+
+                    result = explain(a.data, work)
+                    boot = result["bootstrap"]["metrics"]
+                    summary = {
+                        "acquisitions": result["bootstrap"]["acquisitions"],
+                        "recall_at_5_alerts": {m: boot[m]["recall_at_5_alerts"] for m in boot},
+                        "alerts_at_85_recall": {m: boot[m]["alerts_at_85_recall"] for m in boot},
+                        "v3_groups": {
+                            g: r["recall_at_5_alerts_drop"]
+                            for g, r in result["importance"]["v3"]["groups"].items()
+                        },
+                        "chip_blend": result["importance"]["chip_blend"]["components"],
+                        "cnn_ablation": result["cnn"]["ablation"],
                     }
                 elif a.stage == "chip-ranker":
                     from .ml.chip_ranker import run as chip_ranker
