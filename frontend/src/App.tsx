@@ -12,15 +12,18 @@ import {
   STATUS_LABEL,
   STATUSES,
 } from "./geo";
-import { MapView, type MapLayers } from "./MapView";
+import { MapView, type MapLayers, type PlanLayers } from "./MapView";
 import type {
   AisChoice,
+  AisDensity,
   AisResponse,
   AisSource,
   AisVesselProps,
   BBox,
+  Coverage,
   DetectionProps,
   DetectionResult,
+  ResultMetadata,
   GfwDetectionProps,
   GfwPredictionProps,
   Job,
@@ -63,10 +66,37 @@ function readUrl() {
     reveal: q.get("reveal") === "1",
     detection: q.get("detection"),
     ais: q.get("ais") as AisChoice | null,
+    plan: new Set((q.get("plan") ?? "").split(",")),
   };
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const pct = (v: number | null | undefined) => (v == null ? "n/a" : `${Math.round(100 * v)}%`);
+const MAX_PLAN_DEG = 30;
+
+const QUEUE_HELP =
+  "Budget queue: the top of the ranking, cut for a fixed review workload. On 131 untouched test acquisitions it " +
+  "found 59% of labelled vessels, with 4.6 alerts per 100 km² that matched no labelled vessel. High-recall queue: " +
+  "a lower cut chosen to miss few vessels; it found 86% of labelled vessels, with 26 such alerts per 100 km². " +
+  "The budget queue is part of the high-recall queue.";
+
+/** Plain-text details of one detection, to paste into a message or a conversation. */
+function detectionText(f: GeoJSON.Feature<GeoJSON.Point, DetectionProps>, meta: ResultMetadata, key: string | undefined) {
+  const p = f.properties;
+  const [lon, lat] = f.geometry.coordinates;
+  const lines = [
+    `Detection ${p.id}`,
+    `Observation ${key ?? "?"} · ${meta.scene} · imaged ${p.imaged_utc}`,
+    `Position ${lat.toFixed(5)}, ${lon.toFixed(5)}`,
+    `Queue ${p.queue === "budget" ? "budget (and high-recall)" : "high-recall only"} · rank ${p.rank} · score ${p.score} · radar contrast ${p.radar_contrast}`,
+    `Status ${STATUS_LABEL[p.status]}: ${p.status_reason}`,
+    `AIS match level ${p.match_level ?? "none"}${p.ais_mmsi ? ` · MMSI ${p.ais_mmsi} at ${p.ais_distance_m} m` : ""}`,
+    `Distance to shore ${p.shore_m == null ? "over 500 m" : `${p.shore_m} m`}`,
+    `GFW radar model on this pass: ${p.gfw?.detected ? (p.gfw.matched_to_ais ? `detected, matched to AIS${p.gfw.flag ? ` (${p.gfw.flag})` : ""}` : "detected, not matched to AIS") : "no GFW detection here"}`,
+    `Other passes: ${p.persistence ? (p.persistence.seen_on.length ? `seen on ${p.persistence.seen_on.join(", ")}` : `not seen on ${p.persistence.passes_checked} pass(es) checked`) : "not checked"}`,
+  ];
+  return lines.join("\n");
+}
 const fmtTime = (iso: string) => iso.replace("T", " ").replace(/\.\d+|\+00:00|Z/g, "") + " UTC";
 
 export default function App() {
@@ -99,6 +129,14 @@ export default function App() {
   const [queue, setQueue] = useState<Queue>("budget");
   const [view, setView] = useState<View>("radar");
   const [show, setShow] = useState({ ais: true, detections: true, gfw: true, presence: false, s2: true, s1: false });
+  const [planShow, setPlanShow] = useState({
+    days: url.plan.has("days"),
+    footprints: url.plan.has("footprints"),
+    density: url.plan.has("density"),
+  });
+  const [coverage, setCoverage] = useState<Load<Coverage>>({ state: "idle" });
+  const [density, setDensity] = useState<Load<AisDensity>>({ state: "idle" });
+  const [copied, setCopied] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const auto = useRef({ scene: url.scene, reveal: url.reveal, ais: url.ais, started: false });
 
@@ -187,6 +225,60 @@ export default function App() {
       live = false;
     };
   }, [searched]);
+
+  // Planning layers follow the map view and the date, debounced while the map moves.
+  const planView = viewport ? viewport.map((v) => Math.round(v * 20) / 20).join(",") : null;
+  useEffect(() => {
+    if (!(planShow.days || planShow.footprints) || !viewport) return;
+    const [w, s, e, n] = viewport;
+    if (e - w > MAX_PLAN_DEG || n - s > MAX_PLAN_DEG) {
+      setCoverage({ state: "error", error: "Zoom in to see coverage (views up to 30° across)." });
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      setCoverage({ state: "loading" });
+      api
+        .coverage(viewport, date)
+        .then((c) => live && setCoverage({ state: "done", value: c }))
+        .catch((err) => live && setCoverage({ state: "error", error: message(err) }));
+    }, 500);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planShow.days, planShow.footprints, planView, date]);
+  useEffect(() => {
+    if (!planShow.density || !viewport) return;
+    const [w, s, e, n] = viewport;
+    if (e - w > MAX_PLAN_DEG || n - s > MAX_PLAN_DEG) {
+      setDensity({ state: "error", error: "Zoom in to see AIS density (views up to 30° across)." });
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      setDensity({ state: "loading" });
+      api
+        .aisDensity(viewport, date)
+        .then((d) => live && setDensity({ state: "done", value: d }))
+        .catch((err) => live && setDensity({ state: "error", error: message(err) }));
+    }, 500);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planShow.density, planView, date]);
+  const plan: PlanLayers = useMemo(
+    () => ({
+      coverage: coverage.state === "done" && (planShow.days || planShow.footprints) ? coverage.value : null,
+      days: planShow.days,
+      footprints: planShow.footprints,
+      density: density.state === "done" && planShow.density ? density.value : null,
+    }),
+    [coverage, density, planShow],
+  );
 
   // Cell-level AIS is the GFW presence layer: show it whenever that source is chosen.
   useEffect(() => {
@@ -294,6 +386,31 @@ export default function App() {
     };
   }, [satellite, searched]);
   const cellLevel = result?.metadata.ais?.level === "cell";
+  const matchedShare = counts.matched + counts.unmatched > 0 ? counts.matched / (counts.matched + counts.unmatched) : null;
+  const reading = useMemo(() => {
+    if (!result) return null;
+    const inQueue = detections.filter((d) => queue === "high_recall" || d.properties.queue === "budget").map((d) => d.properties);
+    const unmatched = inQueue.filter((p) => p.status === "unmatched");
+    const corroborated = unmatched.filter((p) => p.gfw?.detected).length;
+    const expected = result.metadata.ais_expectation?.same_time_of_day;
+    const parts: string[] = [];
+    if (expected?.share != null && matchedShare != null && expected.passes >= 3) {
+      const gap = matchedShare - expected.share;
+      parts.push(
+        Math.abs(gap) <= 0.15
+          ? `the AIS share is in line with what GFW sees here at this time of day (${pct(matchedShare)} against ${pct(expected.share)}), so it reflects the AIS picture, not the detector.`
+          : gap < 0
+            ? `the AIS share is ${pct(-gap)} below what GFW sees here at this time of day (${pct(matchedShare)} against ${pct(expected.share)}): small boats without AIS, clutter, or vessels the hourly presence missed.`
+            : `the AIS share is above what GFW usually sees here at this time of day (${pct(matchedShare)} against ${pct(expected.share)}).`,
+      );
+    }
+    if (unmatched.length && result.metadata.gfw_same_pass?.available) {
+      parts.push(
+        `${corroborated} of the ${unmatched.length} unmatched detections are vessels GFW's radar model also found, the strongest dark-vessel candidates; the other ${unmatched.length - corroborated} rest on our detector alone.`,
+      );
+    }
+    return parts.length ? parts.join(" ") : null;
+  }, [result, detections, queue, matchedShare]);
   const selected = detections.find((d) => d.properties.id === selectedId) ?? null;
   const detailRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -340,6 +457,7 @@ export default function App() {
         initialView={initialView}
         fitTo={fitTo}
         radar={result?.metadata.radar_overlay ?? null}
+        plan={plan}
         view={view}
         onViewport={setViewport}
         onZoneDrawn={(b) => {
@@ -377,6 +495,52 @@ export default function App() {
               </button>
             ))}
           </details>
+          <div className="plan">
+            <h3>Plan the zone with coverage</h3>
+            <p className="muted small">For the map view and the date chosen below ({date}).</p>
+            <label className="toggle">
+              <input type="checkbox" checked={planShow.days} onChange={(e) => setPlanShow({ ...planShow, days: e.target.checked })} />
+              <span className="glyph days" aria-hidden /> Sentinel-1 radar: days imaged, ±7 days
+            </label>
+            <label className="toggle">
+              <input
+                type="checkbox"
+                checked={planShow.footprints}
+                onChange={(e) => setPlanShow({ ...planShow, footprints: e.target.checked })}
+              />
+              <span className="glyph footprint" aria-hidden /> Sentinel-1 footprints on the date
+            </label>
+            <label className="toggle">
+              <input type="checkbox" checked={planShow.density} onChange={(e) => setPlanShow({ ...planShow, density: e.target.checked })} />
+              <span className="glyph dot" aria-hidden /> AIS data on the date (GFW, 0.1° cells)
+            </label>
+            {(planShow.days || planShow.footprints) && coverage.state === "loading" && <p className="muted small">Loading coverage…</p>}
+            {(planShow.days || planShow.footprints) && coverage.state === "error" && <p className="warn small">{coverage.error}</p>}
+            {(planShow.days || planShow.footprints) && coverage.state === "done" && (
+              <>
+                {planShow.days && coverage.value.max_days > 0 && (
+                  <div className="ramp" aria-label="Days imaged legend">
+                    <span>1 day</span>
+                    <span className="bar" />
+                    <span>{coverage.value.max_days} days</span>
+                  </div>
+                )}
+                <p className="muted small">
+                  {coverage.value.days_with_imagery} of {coverage.value.days_in_range} days ({coverage.value.start} to {coverage.value.end}) have
+                  Sentinel-1 imagery somewhere in view; {coverage.value.footprints.length} acquisition(s) on {date}. Uncoloured sea is not imaged
+                  in this period.
+                </p>
+              </>
+            )}
+            {planShow.density && density.state === "loading" && <p className="muted small">Loading AIS density…</p>}
+            {planShow.density && density.state === "error" && <p className="warn small">{density.error}</p>}
+            {planShow.density && density.state === "done" && (
+              <p className="muted small">
+                {density.value.cells.length} cells with AIS on {density.value.date}; darker means more vessel-hours.
+                {density.value.note ? ` ${density.value.note}.` : ""} Where radar is imaged but AIS is sparse, expect few AIS matches.
+              </p>
+            )}
+          </div>
         </section>
 
         <section>
@@ -552,6 +716,46 @@ export default function App() {
             {result.metadata.state === "partial_coverage" && (
               <p className="warn">The acquisition covers {Math.round(result.metadata.aoi_coverage_fraction * 100)}% of the area.</p>
             )}
+            <div className="evidence">
+              {result.metadata.ais_expectation && (
+                <p>
+                  <strong>AIS share to expect here:</strong> GFW matched {pct(result.metadata.ais_expectation.same_time_of_day.share)} of
+                  its radar detections to AIS on {result.metadata.ais_expectation.same_time_of_day.passes} passes near{" "}
+                  {result.metadata.ais_expectation.time_of_day_utc} UTC, and {pct(result.metadata.ais_expectation.all_passes.share)} on all{" "}
+                  {result.metadata.ais_expectation.all_passes.passes} passes (last 60 days).
+                </p>
+              )}
+              {matchedShare != null && (
+                <p>
+                  <strong>AIS share here:</strong> {pct(matchedShare)} of the moving detections in this queue (not fixed structures)
+                  are matched to AIS.
+                </p>
+              )}
+              {result.metadata.gfw_same_pass?.available && (
+                <p>
+                  <strong>GFW's radar model, same pass:</strong> {result.metadata.gfw_same_pass.vessels ?? 0} vessels, {result.metadata.gfw_same_pass.matched_by_gfw ?? 0}{" "}
+                  matched to AIS by GFW. Our detections cover {result.metadata.gfw_same_pass.cells_with_our_detection ?? 0} of its{" "}
+                  {result.metadata.gfw_same_pass.cells ?? 0} cells.
+                  {result.metadata.gfw_same_pass.note ? ` ${result.metadata.gfw_same_pass.note}.` : ""}
+                </p>
+              )}
+              {result.metadata.persistence && (
+                <p>
+                  <strong>Fixed-structure check:</strong> {result.metadata.persistence.persistent} of {result.metadata.persistence.checked} detections
+                  reappear within {result.metadata.persistence.radius_m} m on{" "}
+                  {result.metadata.persistence.references.map((r) => r.date).join(" or ") || "no other pass"}.
+                </p>
+              )}
+              {reading && (
+                <p className="reading">
+                  <strong>Reading:</strong> {reading}
+                </p>
+              )}
+              {result.metadata.evidence?.skipped && <p className="muted small">Evidence beyond AIS skipped: {result.metadata.evidence.skipped}.</p>}
+              {result.metadata.evidence_errors && (
+                <p className="warn small">Some checks failed: {Object.keys(result.metadata.evidence_errors).join(", ")}.</p>
+              )}
+            </div>
             <table className="counts">
               <tbody>
                 <tr>
@@ -575,11 +779,10 @@ export default function App() {
             </table>
             {cellLevel && (
               <p className="note">
-                AIS compared at cell level (GFW hourly presence). <strong>Matched</strong>: an AIS-transmitting vessel was in the
-                same 0.01° cell that hour, not necessarily this one. <strong>Unmatched</strong>: none within{" "}
-                {result.metadata.ais?.match_radius_m} m that hour, with AIS heard within 20 km. Checked against vessel-level
-                matching in the North Sea on two dates: 108 of 113 AIS-matched detections were cell-matched, and 5 of 211
-                cell-unmatched detections had an AIS match.
+                AIS compared at cell level (GFW hourly presence), and vessel by vessel where GFW's radar model saw the same vessel.{" "}
+                <strong>Matched</strong>: GFW matched the vessel to AIS, or an AIS vessel was in the same 0.01° cell that hour.{" "}
+                <strong>Unmatched</strong>: neither, with AIS heard within 20 km. Hourly presence misses moving vessels: off Pingtan
+                it matched 19 of 37 vessels GFW had matched, so cell-level "unmatched" overstates dark vessels in moving traffic.
               </p>
             )}
             <div className="row" role="radiogroup" aria-label="Queue">
@@ -590,6 +793,10 @@ export default function App() {
                 <input type="radio" checked={queue === "high_recall"} onChange={() => setQueue("high_recall")} /> High-recall queue
               </label>
             </div>
+            <details className="help">
+              <summary>What are the two queues?</summary>
+              <p className="muted small">{QUEUE_HELP}</p>
+            </details>
             <div className="layers">
               <label className="toggle">
                 <input type="checkbox" checked={show.detections} onChange={(e) => setShow({ ...show, detections: e.target.checked })} />
@@ -615,6 +822,17 @@ export default function App() {
               )}
             </div>
             <p className="note">{result.metadata.caution}</p>
+            {job?.key && (
+              <p>
+                <a className="button" href={api.exportUrl(job.key)} download>
+                  Export observation (.zip)
+                </a>
+                <span className="muted small block">
+                  summary.md, every detection (CSV, GeoJSON), radar patches and image. A copy is kept in data/processed/exports/;
+                  quote the observation id {job.key} to ask about it.
+                </span>
+              </p>
+            )}
             <p className="muted small">
               Model {result.metadata.model?.name} ({result.metadata.model?.sha256.slice(0, 10)}) · {job?.cached ? "loaded from an earlier run" : "computed now"} ·{" "}
               {fmtTime(result.metadata.generated_utc)}
@@ -662,9 +880,58 @@ export default function App() {
                   <dd>{Math.round(selected.properties.ais_distance_m)} m (GFW presence, overpass hour)</dd>
                 </>
               )}
+              <dt>Distance to shore</dt>
+              <dd>{selected.properties.shore_m == null ? "over 500 m" : `${selected.properties.shore_m} m`}</dd>
+              <dt>GFW's radar model</dt>
+              <dd>
+                {selected.properties.gfw?.detected
+                  ? selected.properties.gfw.matched_to_ais
+                    ? `detected the same vessel and matched it to AIS${selected.properties.gfw.flag ? ` (${selected.properties.gfw.flag})` : ""}`
+                    : "detected the same vessel; not matched to AIS"
+                  : result?.metadata.gfw_same_pass?.available
+                    ? "no GFW detection here"
+                    : "not available for this pass"}
+              </dd>
+              <dt>Other passes</dt>
+              <dd>
+                {selected.properties.persistence
+                  ? selected.properties.persistence.seen_on.length
+                    ? `also detected on ${selected.properties.persistence.seen_on.join(", ")}: fixed structure or moored`
+                    : `not seen on ${selected.properties.persistence.passes_checked} pass(es) checked: it moved`
+                  : "not checked"}
+              </dd>
               <dt>Result</dt>
               <dd>{job?.cached ? "Loaded from an earlier run" : "Computed now"}</dd>
             </dl>
+            {result && (
+              <div className="row">
+                <button
+                  onClick={() => {
+                    void navigator.clipboard.writeText(detectionText(selected, result.metadata, job?.key)).then(() => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1500);
+                    });
+                  }}
+                >
+                  {copied ? "Copied" : "Copy details"}
+                </button>
+                <button
+                  onClick={() => {
+                    const light = { ...selected, properties: { ...selected.properties, chip_png_base64: undefined } };
+                    const blob = new Blob([JSON.stringify({ observation: job?.key, scene: result.metadata.scene, detection: light }, null, 2)], {
+                      type: "application/json",
+                    });
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `detection-${selected.properties.rank}-${job?.key ?? "result"}.json`;
+                    a.click();
+                    URL.revokeObjectURL(a.href);
+                  }}
+                >
+                  Download JSON
+                </button>
+              </div>
+            )}
           </section>
         )}
       </aside>

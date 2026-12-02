@@ -33,7 +33,7 @@ export const STATUSES: Status[] = ["matched", "unmatched", "fixed_structure", "i
 export const STATUS_LABEL: Record<Status, string> = {
   matched: "Matched to AIS",
   unmatched: "Unmatched (AIS reception shown nearby)",
-  fixed_structure: "Fixed structure (GFW offshore infrastructure)",
+  fixed_structure: "Fixed structure (seen on other passes, or mapped)",
   insufficient: "Insufficient AIS information",
 };
 

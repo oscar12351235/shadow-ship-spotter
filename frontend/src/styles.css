@@ -87,3 +87,16 @@ h3 { font-size: 12px; margin: 0 0 4px; color: var(--muted); font-weight: 600; }
 .segmented button + button { border-left: 1px solid #c9c8c2; }
 .segmented button[aria-checked="true"] { background: var(--ink); color: #fff; }
 .map.radar-only { background: #111; }
+
+.plan { margin-top: 10px; }
+.glyph.days { border-radius: 0; background: rgba(42, 120, 214, 0.55); }
+.glyph.footprint { border-radius: 0; border: 1.5px dashed #2a78d6; }
+.ramp { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); margin: 4px 0; }
+.ramp .bar { flex: 1; height: 8px; border-radius: 2px; background: linear-gradient(90deg, rgba(42, 120, 214, 0.2), rgba(42, 120, 214, 0.72)); }
+.pixelated { image-rendering: pixelated; }
+.evidence p { margin: 4px 0 8px; font-size: 13px; }
+.help summary { font-size: 12px; }
+a.button { display: inline-block; padding: 6px 10px; border: 1px solid var(--ink); border-radius: 4px; color: var(--ink); text-decoration: none; }
+a.button:hover { background: #f4f3ef; }
+.glyph.dot { width: 7px; height: 7px; background: #6250d6; margin: 0 6px 0 3px; }
+.reading { background: #eef3fb; padding: 8px; border-radius: 4px; }

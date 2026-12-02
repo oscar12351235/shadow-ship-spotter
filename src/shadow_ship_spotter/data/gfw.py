@@ -158,6 +158,31 @@ def presence(bbox: tuple[float, float, float, float], start: str, end: str) -> l
     ]
 
 
+def presence_density(bbox: tuple[float, float, float, float], start: str, end: str) -> dict:
+    """Daily AIS presence on GFW's coarse 0.1-degree grid, summed over flags: where AIS data
+    exists, for planning a zone. Returns cells as [lon, lat, vessel_hours]."""
+    page = _call(
+        "/4wings/report",
+        {
+            "spatial-resolution": "LOW",
+            "temporal-resolution": "ENTIRE",
+            "group-by": "FLAG",
+            "datasets[0]": "public-global-presence:latest",
+            "date-range": f"{start},{end}",
+            "format": "JSON",
+        },
+        {"geojson": polygon(bbox)},
+    )
+    entries = page.get("entries") or [{}]
+    rows = next(iter(entries[0].values()), None) or []
+    cells: dict[tuple[float, float], float] = {}
+    for r in rows:
+        if "lon" in r and "lat" in r:
+            k = (round(r["lon"], 2), round(r["lat"], 2))
+            cells[k] = cells.get(k, 0.0) + float(r.get("hours") or 0)
+    return dict(resolution_deg=0.1, cells=[[lo, la, round(h, 1)] for (lo, la), h in cells.items()])
+
+
 DETECTION_DATASETS = {
     "sar": ("public-global-sar-presence:latest", "Sentinel-1 radar, GFW model"),
     "sentinel2": ("public-global-sentinel2-presence:latest", "Sentinel-2 optical, GFW model"),

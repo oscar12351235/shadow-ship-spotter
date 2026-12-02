@@ -83,8 +83,41 @@ export interface DetectionProps {
   status_reason: string;
   ais_mmsi: number | null;
   ais_distance_m: number | null;
-  match_level?: "position" | "cell" | null;
+  match_level?: "position" | "cell" | "gfw-vessel" | null;
+  shore_m?: number | null;
+  gfw?: { detected: boolean; matched_to_ais: boolean; flag: string | null; cell_distance_m: number };
+  persistence?: { passes_checked: number; seen_on: string[] };
   chip_png_base64?: string;
+}
+
+export interface Share {
+  detections: number;
+  matched: number;
+  share: number | null;
+  passes: number;
+}
+
+export interface Coverage {
+  bbox: BBox;
+  resolution_deg: number;
+  width: number;
+  height: number;
+  start: string;
+  end: string;
+  days_in_range: number;
+  days_with_imagery: number;
+  max_days: number;
+  counts: number[][];
+  footprints: { id: string; start_utc: string; platform: string | null; orbit: string | null; geometry: GeoJSON.Geometry }[];
+  items: number;
+  truncated: boolean;
+}
+
+export interface AisDensity {
+  date: string;
+  resolution_deg: number;
+  cells: [number, number, number][]; // lon, lat (cell centre), vessel-hours
+  note: string | null;
 }
 
 export interface AisVesselProps {
@@ -135,6 +168,25 @@ export interface ResultMetadata {
   } | null;
   counts?: Record<string, number>;
   radar_overlay?: RadarOverlay | null;
+  persistence?: {
+    radius_m: number;
+    references: { scene: string; date: string; detections: number }[];
+    checked: number;
+    persistent: number;
+    newly_fixed: number;
+  };
+  gfw_same_pass?: {
+    available: boolean;
+    cells?: number;
+    vessels?: number;
+    matched_by_gfw?: number;
+    cells_with_our_detection?: number;
+    our_detections_corroborated?: number;
+    note?: string;
+  };
+  ais_expectation?: { window: [string, string]; time_of_day_utc: string; all_passes: Share; same_time_of_day: Share };
+  evidence_errors?: Record<string, string>;
+  evidence?: { skipped: string };
 }
 
 export interface RadarOverlay {

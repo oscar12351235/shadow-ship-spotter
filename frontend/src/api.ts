@@ -1,7 +1,9 @@
 import type {
   AisChoice,
+  AisDensity,
   AisResponse,
   AisSource,
+  Coverage,
   BBox,
   DetectionResult,
   GfwDetectionProps,
@@ -58,6 +60,11 @@ export const api = {
       body: JSON.stringify({ scene, bbox, ais, chips: true }),
     }),
   job: (id: string) => call<Job>(`/api/jobs/${id}`),
+  coverage: (bbox: BBox, date: string, days = 7) =>
+    call<Coverage>(`/api/coverage?bbox=${box(bbox)}&date=${date}&days=${days}`),
+  aisDensity: (bbox: BBox, date: string) =>
+    call<AisDensity>(`/api/context/ais-density?bbox=${box(bbox)}&date=${date}`),
+  exportUrl: (key: string) => `/api/detections/${key}/export.zip`,
   result: (url: string) => call<DetectionResult>(url),
   presence: (bbox: BBox, start: string, end: string) =>
     call<GeoJSON.FeatureCollection<GeoJSON.Point, PresenceProps>>(
